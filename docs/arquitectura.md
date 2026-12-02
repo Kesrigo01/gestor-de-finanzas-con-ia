@@ -1,0 +1,301 @@
+# Arquitectura del MVP
+
+Base: [requisitos](requisitos.md). Decisión: [ADR 0001](adr/0001-arquitectura-mvp.md). Fecha: 2026-12-02.
+
+## 1. Stack
+
+Un monolito modular en Python y una base de datos, en dos contenedores. Un solo lenguaje de servidor y sin paso de compilación del frontend.
+
+| Capa | Elección |
+|---|---|
+| API y web | Python 3.14, FastAPI, Pydantic, Uvicorn |
+| Interfaz | Jinja2 para la página base; JavaScript (módulos ES) y Chart.js servidos localmente, sin CDN ni npm. Consume la API JSON |
+| Datos | PostgreSQL 17, SQLAlchemy 2 (síncrono), psycopg 3, Alembic |
+| IA | SDK oficial `anthropic`, modelo `claude-haiku-5-5`, tras la interfaz `ProveedorIA` |
+| Ejecución | Docker Compose: `app` y `db`. Sin colas, Redis ni workers |
+| Pruebas | pytest, PostgreSQL efímero, Playwright para Python |
+
+Versiones exactas se fijan en el lockfile al implementar. Las llamadas de IA usan endpoints síncronos (`def`), que FastAPI ejecuta en su pool de hilos.
+
+## 2. Componentes
+
+```mermaid
+flowchart LR
+  N[Navegador] -->|127.0.0.1:8000| W[Web y API FastAPI]
+  W --> I[Importación CSV]
+  W --> M[Movimientos y presupuestos]
+  W --> C[Clasificación]
+  W --> R[Resúmenes y consejos]
+  W --> P[Predicción]
+  I --> DB[(PostgreSQL)]
+  M --> DB
+  C --> DB
+  R --> DB
+  P --> DB
+  C --> G[Servicio IA: saneador, caché, tope, validador]
+  R --> G
+  G --> DB
+  G -->|HTTPS, datos mínimos| H[API de Claude Haiku]
+```
+
+Cada módulo separa `rutas` → `servicio` → `repositorio`. Solo el módulo `ia` importa el SDK. La predicción no usa IA. Todo repositorio recibe `usuario_id`.
+
+## 3. Modelo de datos
+
+```mermaid
+erDiagram
+  usuarios ||--o{ cuentas : tiene
+  usuarios ||--o{ categorias : define
+  usuarios ||--o{ perfiles_csv : configura
+  cuentas ||--o{ transacciones : contiene
+  categorias |o--o{ transacciones : clasifica
+  categorias ||--o{ reglas_clasificacion : asigna
+  categorias ||--o{ presupuestos : limita
+  cuentas ||--o{ importaciones : recibe
+  perfiles_csv ||--o{ importaciones : interpreta
+  importaciones ||--o{ importacion_filas : prepara
+  importaciones |o--o{ transacciones : crea
+  usuarios ||--o{ resumenes : recibe
+  usuarios ||--o{ consejos : recibe
+  usuarios ||--o{ predicciones : recibe
+  usuarios ||--o{ respuestas_ia : guarda
+  usuarios ||--o{ consumo_ia : genera
+  consumo_ia_mensual ||--o{ consumo_ia : acumula
+```
+
+### Convenciones
+
+- Salvo indicación, cada tabla tiene `id uuid PK DEFAULT gen_random_uuid()`, `usuario_id uuid NOT NULL` FK a `usuarios`, `creado_en` y `actualizado_en timestamptz NOT NULL DEFAULT now()`.
+- Toda tabla referida por otra de usuario tiene `UNIQUE (usuario_id, id)`. Las FK entre ellas son compuestas `(usuario_id, x_id)`, para impedir cruces entre usuarios. Borrado `RESTRICT` por defecto.
+- Dinero: `numeric(18,2)`, `Decimal` en Python y cadena en JSON (`"-45000.00"`). El navegador formatea con `Intl`; nunca suma. Convertir a número solo se permite para dibujar.
+- Moneda `char(3)` en la cuenta. El MVP solo acepta `COP` (`CHECK`); los cálculos no mezclan monedas.
+- `fecha` es `date`. El mes se guarda como `date` con `CHECK` de día 1. Zona: `America/Bogota`.
+- Importe con signo: negativo sale, positivo entra. Gasto neto = `-SUM(importe)` con `tipo='gasto'` (un reembolso es gasto positivo). Ingreso = `SUM` con `tipo='ingreso'`. Las transferencias, incluido el pago de tarjeta, no cuentan. Balance = ingreso − gasto.
+- Todos los cálculos excluyen `anulada_en IS NOT NULL`.
+
+### Tablas
+
+| Tabla | Columnas propias | Claves, restricciones e índices |
+|---|---|---|
+| `usuarios` (sin `usuario_id`) | `nombre varchar(80)`, `zona_horaria varchar(50)`, `palabras_ocultar text[]` | Semilla: un usuario local |
+| `cuentas` | `nombre varchar(80)`, `tipo varchar(20)` (`ahorros`, `corriente`, `tarjeta`, `efectivo`, `otra`), `moneda char(3)`, `activa bool`. Sin número de cuenta | `UNIQUE(usuario_id,nombre)` |
+| `categorias` | `nombre varchar(60)`, `naturaleza varchar(10)` (`gasto`, `ingreso`), `activa bool` | `UNIQUE(usuario_id,naturaleza,nombre)` |
+| `transacciones` | `cuenta_id uuid`, `categoria_id uuid NULL`, `importacion_id uuid NULL`, `fecha date`, `importe numeric(18,2)`, `tipo varchar(15)` (`gasto`, `ingreso`, `transferencia`), `descripcion varchar(300)`, `comercio_normalizado varchar(160)`, `origen varchar(10)` (`manual`, `csv`), `origen_categoria varchar(10)` (`manual`, `regla`, `ia`, `ninguno`), `confianza numeric(4,3) NULL`, `regla_id uuid NULL`, `categoria_sugerida_id uuid NULL`, `confianza_sugerida numeric(4,3) NULL`, `huella char(64) NULL`, `ocurrencia int NULL`, `anulada_en timestamptz NULL` | FK compuestas a cuenta, categorías, regla e importación. `CHECK(importe<>0)`; confianzas 0–1; huella y ocurrencia ambas nulas o ambas con valor. `UNIQUE(cuenta_id,huella,ocurrencia)`. Índices `(usuario_id,fecha DESC,id)`, `(usuario_id,categoria_id,fecha)`, `(usuario_id,comercio_normalizado)`, `(cuenta_id,fecha,importe)` |
+| `reglas_clasificacion` | `categoria_id uuid`, `naturaleza varchar(10)`, `tipo_patron varchar(10)` (`exacto`, `prefijo`, `contiene`), `patron varchar(160)`, `prioridad int`, `origen varchar(12)` (`usuario`, `correccion`), `activa bool` | `UNIQUE(usuario_id,naturaleza,tipo_patron,patron)`; índice `(usuario_id,activa,prioridad)` |
+| `presupuestos` | `categoria_id uuid`, `mes date`, `importe numeric(18,2)` | `CHECK(importe>=0)`; `UNIQUE(usuario_id,categoria_id,mes)` |
+| `perfiles_csv` | `nombre varchar(80)`, `version int`, `configuracion jsonb`, `activo bool` | `UNIQUE(usuario_id,nombre,version)`. Versiones inmutables: editar crea otra |
+| `importaciones` | `cuenta_id uuid`, `perfil_id uuid`, `archivo_sha256 char(64)`, `estado varchar(15)` (`previa`, `confirmada`, `descartada`), `total int`, `nuevas int`, `duplicadas int`, `errores int`, `expira_en timestamptz`, `confirmada_en timestamptz NULL` | Único parcial `(cuenta_id,archivo_sha256) WHERE estado='confirmada'`; índice `(estado,expira_en)` |
+| `importacion_filas` | `importacion_id uuid`, `numero int`, `fecha date NULL`, `importe numeric(18,2) NULL`, `tipo varchar(15) NULL`, `descripcion varchar(300) NULL`, `huella char(64) NULL`, `ocurrencia int NULL`, `estado varchar(20)` (`nueva`, `duplicada`, `posible_duplicada`, `error`), `accion varchar(15)` (`importar`, `omitir`, `vincular`), `transaccion_candidata_id uuid NULL`, `enviar_ia bool`, `error_codigo varchar(40) NULL` | `UNIQUE(importacion_id,numero)`; FK con `CASCADE`. Se borran al confirmar, descartar o vencer |
+| `resumenes` | `mes date`, `datos jsonb`, `datos_hash char(64)`, `plantilla text`, `texto text`, `origen varchar(10)` (`ia`, `plantilla`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes)` |
+| `consejos` | `mes date`, `regla varchar(40)`, `clave varchar(160)`, `evidencia jsonb`, `evidencia_hash char(64)`, `texto text`, `origen varchar(10)`, `estado varchar(12)` (`activo`, `descartado`, `obsoleto`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes,regla,clave)` |
+| `predicciones` | `mes date`, `categoria_id uuid NULL` (nulo = total), `metodo varchar(30)`, `valor numeric(18,2) NULL`, `minimo numeric(18,2) NULL`, `maximo numeric(18,2) NULL`, `meses_historia int`, `advertencias jsonb`, `mae_modelo numeric(18,2) NULL`, `mae_base numeric(18,2) NULL`, `datos_hash char(64)` | `UNIQUE NULLS NOT DISTINCT(usuario_id,mes,categoria_id)` |
+| `respuestas_ia` | `proposito varchar(20)`, `clave char(64)`, `modelo varchar(60)`, `version_prompt varchar(20)`, `respuesta jsonb` (validada) | `UNIQUE(usuario_id,clave)`. No guarda el prompt |
+| `consumo_ia_mensual` (sin `id` ni `usuario_id`) | `mes date PK`, `reservado_usd numeric(12,8)`, `gastado_usd numeric(12,8)` | Ambos `>=0`. Tope global de la instalación; la fila serializa reservas |
+| `consumo_ia` | `mes date` FK, `proposito varchar(20)`, `modelo varchar(60)`, `version_prompt varchar(20)`, `estado varchar(12)` (`reservado`, `completado`, `fallido`, `incierto`), `reserva_usd numeric(12,8)`, `costo_usd numeric(12,8) NULL`, `precio_entrada numeric(12,6)`, `precio_salida numeric(12,6)`, `tokens_entrada int NULL`, `tokens_salida int NULL`, `id_solicitud varchar(100) NULL`, `error_codigo varchar(40) NULL` | Índices `(usuario_id,mes)` y `(estado,creado_en)` |
+
+Semilla idempotente: un usuario y categorías básicas. Los nombres son editables.
+
+## 4. API
+
+Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` con `codigo`, sin datos financieros. Listas con cursor (`limite` 50, máximo 200). Un recurso ajeno devuelve 404.
+
+| Método y ruta | Uso |
+|---|---|
+| `GET /salud` | API y base de datos; no prueba la IA |
+| `GET, POST /cuentas`; `PATCH /cuentas/{id}` | Listar, crear, editar o desactivar |
+| `GET, POST /categorias`; `PATCH /categorias/{id}` | Ídem |
+| `GET, POST /transacciones` | Filtros `desde`, `hasta`, `cuenta_id`, `categoria_id`, `tipo`, `texto`, `sin_categoria` |
+| `PATCH, DELETE /transacciones/{id}` | Editar, o anular (lógico). Cambiar categoría acepta `recordar` (por defecto `true`) |
+| `GET, POST /perfiles-csv`; `PUT /perfiles-csv/{id}` | Mapeos; `PUT` crea versión |
+| `POST /perfiles-csv/inspeccionar` | Multipart: devuelve columnas y 10 filas, sin guardar |
+| `POST /importaciones` | Multipart `cuenta_id`, `perfil_id`, `archivo`: crea previa (201) |
+| `GET /importaciones/{id}`; `GET /importaciones/{id}/filas` | Estado y filas |
+| `PATCH /importaciones/{id}/filas/{numero}` | Acción y `enviar_ia` |
+| `POST /importaciones/{id}/confirmar`; `DELETE /importaciones/{id}` | Confirmar (idempotente), descartar |
+| `GET, POST /reglas`; `PATCH, DELETE /reglas/{id}` | Reglas |
+| `POST /clasificacion/previa` | IDs: textos saneados exactos que se enviarían |
+| `POST /clasificacion/ejecutar` | IDs, `usar_ia`: conteos y estado de IA |
+| `POST /transacciones/{id}/sugerencia/aceptar` | Convierte la sugerencia en corrección manual |
+| `GET /presupuestos?mes=`; `PUT /presupuestos/{categoria_id}/{mes}` | Leer, crear o reemplazar |
+| `GET /dashboard?mes=` | Totales, categorías, presupuesto y comparación |
+| `GET /graficos/evolucion?desde=&hasta=`; `GET /graficos/real-vs-previsto?desde=&hasta=` | Series mensuales |
+| `GET /resumenes/{mes}`; `POST /resumenes/{mes}/generar` | Leer, generar |
+| `GET /consejos?mes=`; `POST /consejos/{mes}/generar`; `PATCH /consejos/{id}` | Leer, generar, descartar |
+| `GET /predicciones/{mes}`; `POST /predicciones/{mes}/generar` | Leer, generar; solo el mes siguiente |
+| `GET /ia/consumo?mes=` | Tope, gastado, reservado, disponible y estado |
+
+`mes` en la API es `AAAA-MM`. La IA agotada o caída no produce error: 200 con `ia_estado` (`usada`, `cache`, `deshabilitada`, `tope_agotado`, `no_disponible`, `respuesta_invalida`) y resultado alternativo.
+
+## 5. Importación CSV
+
+El formato del banco es desconocido; no se incluye ningún perfil predefinido. El usuario crea uno en un asistente a partir de su archivo. La configuración se valida con Pydantic:
+
+| Campo | Valores |
+|---|---|
+| `codificacion`, `delimitador`, `comillas` | `utf-8-sig`, `cp1252` o `latin-1`; carácter. Sugeridos y confirmados por el usuario |
+| `filas_omitir`, `tiene_encabezado` | Entero ≥0; booleano |
+| `columnas` | Por nombre o índice: `fecha`, `descripcion` obligatorias; `referencia` opcional |
+| `formato_fecha` | Formato `strptime` explícito; no se adivina día/mes |
+| `separador_decimal`, `separador_miles` | Explícitos y distintos; miles puede ser nulo |
+| `modo_importe` | `con_signo` (columna, `invertir_signo`), `debito_credito` (dos columnas) o `importe_indicador` (columna, indicador y valores de débito y crédito) |
+| `referencia_unica` | `false` por defecto; solo `true` si el usuario lo confirma |
+| `patrones_transferencia` | Textos literales opcionales |
+
+Columnas no mapeadas se descartan.
+
+1. Límites: 5 MB, 10 000 filas, 300 caracteres por descripción. Se lee en memoria; el archivo no se guarda y su nombre no se usa.
+2. Validar y mapear. Cada fila inválida lleva código de error. Tipo inicial: transferencia si coincide un patrón; si no, por signo. El usuario puede corregirlo después.
+3. Detectar duplicados y crear la previa, válida 24 h. Las vencidas se purgan al arrancar y al crear otra.
+4. La previa muestra conteos, errores, duplicados y los textos saneados que irían a IA; se puede excluir cada uno.
+5. Confirmar bloquea importación y cuenta (`FOR UPDATE`), recalcula duplicados, inserta en una transacción y borra filas temporales. Las filas con error se omiten solo tras aceptación explícita. Repetir devuelve el mismo resultado.
+6. Después del commit se aplican reglas y, si está habilitada, IA. Un fallo aquí no deshace la importación.
+
+### Deduplicación
+
+- Archivo: SHA-256 igual ya confirmado en esa cuenta devuelve 409.
+- Huella: SHA-256 de JSON canónico `[versión, cuenta_id, fecha, importe, descripcion_original_normalizada, referencia]`. Con `referencia_unica` y referencia presente: `[versión, cuenta_id, "ref", referencia]`. Normalizar: Unicode NFKC, mayúsculas, espacios colapsados; no quitar dígitos.
+- `ocurrencia`: orden 1..n de cada huella repetida dentro del archivo (con referencia única, siempre 1 y las repeticiones son duplicadas). La fila es duplicada si ya existe `(cuenta, huella, ocurrencia)`. Así, dos compras iguales se conservan y los archivos solapados no duplican.
+- Si dos exportaciones parciales traen cada una solo una de dos compras idénticas, la segunda se marca duplicada; el usuario puede elegir `importar` y recibe ocurrencia `max+1`.
+- Posible duplicado: misma cuenta e importe, fecha ±3 días, contra movimientos manuales, o CSV importados con otro perfil o versión. Requiere decidir `importar`, `omitir` o `vincular`. Vincular solo aplica a manuales sin huella: les asigna la huella y conserva sus datos.
+- La huella no cambia al editar. Anular la conserva: reimportar no revive el movimiento. La restricción única es la garantía final ante concurrencia.
+
+## 6. Clasificación
+
+Solo gastos e ingresos no anulados. La primera coincidencia gana:
+
+1. Categoría manual: nunca se sobrescribe.
+2. Regla activa de la misma naturaleza: `correccion` antes que `usuario`; luego exacto, prefijo, contiene; luego prioridad menor, patrón más largo e ID. Confianza: exacto 1.000, prefijo 0.950, contiene 0.900.
+3. Respuesta guardada de IA para la misma entrada.
+4. IA, en lotes de hasta 20 comercios distintos.
+5. Sin categoría.
+
+`comercio_normalizado`: mayúsculas sin acentos, espacios colapsados, secuencias de 4+ dígitos eliminadas. Es clave de clasificación; no sirve para deduplicar.
+
+La IA recibe códigos temporales `T1…`, texto saneado, naturaleza y categorías con códigos `C1…`. Devuelve `[{item, categoria|null, confianza: alta|media|baja}]`, guardada como 0.900, 0.700 y 0.400. Se valida que estén todos los ítems una vez, los códigos existan y la naturaleza coincida. Con 0.700 o más se asigna; con menos queda como sugerencia. La confianza es heurística, no una probabilidad calibrada.
+
+Una corrección guarda `manual`, confianza 1 y, con `recordar`, crea o actualiza una regla exacta; se aplica a futuros y a pendientes sin categoría. Cambiar un movimiento ya clasificado por regla o IA exige reclasificar explícitamente.
+
+## 7. Resumen y consejos
+
+**Resumen.** SQL produce ingreso, gasto, balance, totales por categoría (incluida «Sin categoría») y diferencia con el mes anterior. Porcentaje nulo si la base es cero o negativa. Un mes en curso se marca parcial y se compara con el mes anterior completo, indicándolo.
+
+La IA no recibe importes: recibe hechos cualitativos (sube, baja, estable; orden) y marcadores permitidos, como `{{gasto_total}}` o `{{cat_1_total}}`. Devuelve plantillas JSON. El código rechaza marcadores desconocidos, dígitos, `%` y numerales en palabras (lista configurada), sustituye valores desde `datos` y escapa el HTML. Se exigen los marcadores obligatorios. Con fallo se usa una plantilla local. `datos` y `datos_hash` permiten marcar el texto como desactualizado cuando cambian los movimientos; `GET` nunca llama a la IA.
+
+**Consejos.** Solo meses completos. Umbrales configurables por archivo:
+
+| Regla | Condición inicial |
+|---|---|
+| `exceso_categoria` | Gasto ≥120 % del promedio de los 3 meses previos y diferencia ≥50 000 COP |
+| `presupuesto_superado` | Gasto > presupuesto |
+| `suscripcion` | ≥3 cargos del comercio, separados 25–35 días, cada uno a ±10 % de la mediana |
+| `subida_recurrente` | ≥3 cargos previos a 25–35 días, estables como arriba, y el último ≥10 % sobre su mediana |
+
+`evidencia` guarda periodo, valores, fórmula, umbral e IDs de transacciones. La interfaz la muestra siempre. La IA explica con los mismos marcadores y validación; sin IA hay plantilla. Al regenerar, los que ya no aplican pasan a `obsoleto`; un descartado sigue así mientras no cambie su evidencia.
+
+## 8. Predicción
+
+Cálculo con `Decimal`, sobre gasto neto mensual por categoría; un mes con datos pero sin gasto en la categoría vale cero. Solo meses calendario completos con algún movimiento; los meses sin datos se excluyen y se advierten. Se avisa si el último mes termina más de 5 días antes de fin de mes. «Meses de historia» = meses completos con datos, hasta 24.
+
+| Historia | Método y rango |
+|---|---|
+| 0 | Sin predicción, con aviso |
+| 1–2 | Promedio simple; rango: mínimo y máximo, ampliado al menos ±30 %. Aviso de historia insuficiente |
+| 3–11 | Recurrentes (mediana de los 3 últimos cargos) + promedio de 3 meses del resto |
+| ≥12 | Suavizado exponencial simple (alfa 0.1 a 0.9, paso 0.1, elegido dentro del entrenamiento) compite con el método anterior y el promedio simple |
+
+Recurrente: comercio con cargos en los 3 últimos meses, separados 25–35 días y a ±10 % de la mediana. Se excluye del «resto». Valor mínimo 0.
+
+Evaluación con origen móvil: entrenar con los primeros *k* meses (k≥3) y predecir el siguiente, sin ver el futuro. Base: promedio simple de toda la historia de entrenamiento. Se elige el menor MAE (empate: base). Con menos de 6 errores no se selecciona el método estadístico. Se guardan ambos MAE y la interfaz los muestra.
+
+Rango con errores: ± percentil 80 de los errores absolutos (posición `ceil(0.8n)`); con menos de 6, ± el máximo. Con 3 meses (0 errores), ± el mayor entre 15 % y (máx−mín)/2. Es un rango empírico, sin garantía de cobertura. El total es la suma de categorías, pero su rango sale de errores del total. El mes objetivo se regenera hasta que empieza; después queda congelado para real frente a previsto.
+
+## 9. Servicio de IA
+
+### Modelo y contrato
+
+`IA_MODELO=claude-haiku-5-5`. Precio de la API de Claude verificado el 2026-12-02 en un extracto de la documentación oficial: 0,10 USD por millón de tokens de entrada y 0,50 de salida, para prompts de hasta 100 000 tokens. Por encima: 0,50 y 2,50; el sistema no lo permite. Fuentes: [modelos](https://platform.claude.com/docs/en/models/overview), [precios](https://platform.claude.com/docs/en/about-claude/pricing), [salida estructurada](https://platform.claude.com/docs/en/build-with-claude/structured-outputs). Reconfirmar al implementar.
+
+- `output_config.format` con JSON Schema, `thinking` desactivado, sin parámetros de muestreo, herramientas, caché de prompt ni lotes.
+- El esquema usa `additionalProperties:false`; los límites de longitud y reglas de negocio los valida Pydantic. Se comprueba `stop_reason`: rechazo o corte por `max_tokens` es respuesta inválida.
+- `max_tokens`: 2 000 clasificación, 1 500 resumen, 1 000 consejo. Prompt ≤40 000 bytes UTF-8 incluido el esquema.
+- SDK con `max_retries=0` y tiempo límite 30 s. Un reintento propio como máximo (429, 5xx), con nueva reserva. Respuesta inválida no se reintenta. Nunca se cambia a otro proveedor o modelo.
+
+Interfaz: `completar(proposito, entrada_minima, esquema) -> ResultadoIA(estado, datos)`; hay implementaciones `ClaudeHaiku` y `IAFalsa` (pruebas). Clave de caché: SHA-256 de propósito, modelo, versión del prompt y esquema, y entrada saneada; se acota por usuario.
+
+### Tope
+
+`IA_TOPE_USD_MENSUAL=10.00` por defecto, configurable; `0` desactiva. Mes calendario en `America/Bogota`, por fecha de reserva.
+
+1. Consultar caché. Si hay acierto, costo cero.
+2. Calcular el máximo: `(bytes_totales + 2 000) × precio_entrada + max_tokens × precio_salida`, por millón y redondeado hacia arriba. Los bytes son una cota conservadora de tokens.
+3. En una transacción corta: bloquear la fila mensual; admitir solo si `gastado + reservado + máximo ≤ tope`; crear consumo `reservado`.
+4. Llamar fuera de la transacción.
+5. Conciliar una sola vez: mover el costo real de `usage` a gastado y liberar la reserva. Registrar también respuestas inválidas cobradas. Un rechazo seguro sin cobro libera. Un tiempo límite o resultado desconocido es `incierto` y carga la reserva completa.
+6. Al arrancar, y antes de reservar, las reservas con más de 10 minutos pasan a `incierto`.
+
+Si el costo real supera la reserva (inesperado), se registra completo, se bloquea la IA ese mes y se muestra alerta. Modelo sin precio configurado: IA deshabilitada. Cambiar el tope exige reiniciar; si queda por debajo de lo gastado, bloquea. Segunda barrera recomendada: límite de gasto en la consola del proveedor, con clave dedicada. El tope local no cubre usos externos de la clave ni impuestos.
+
+Aviso en la interfaz al 80 %. **Al agotarse**: siguen importación, movimientos, reglas, caché, cifras, consejos, gráficos y predicciones; lo ambiguo queda sin categoría y los textos usan plantillas. No hay cola ni gasto automático al cambiar de mes; el usuario reintenta.
+
+Estimación de uso: 25 lotes de clasificación (2 000 tokens de entrada y 1 500 de salida cada uno) más 10 textos (1 500 y 600) cuestan unos 0,03 USD al mes.
+
+### Minimización
+
+- Permitido: comercio saneado, naturaleza, nombres de categorías (clasificación) y hechos cualitativos con marcadores (textos).
+- Prohibido: nombre del usuario, cuentas, saldos, importes, fechas exactas, referencias, IDs de base de datos, CSV y transacciones completas.
+- El saneador quita correos, URL, secuencias de 4+ dígitos (también separadas por espacios o guiones) y `palabras_ocultar`; limita a 80 caracteres. No envía transferencias ni textos con patrones locales de pago entre personas. Si queda vacío o ambiguo, no se envía.
+- El texto libre puede ocultar nombres que una expresión no reconoce: por eso la previa muestra el texto exacto y permite excluirlo. `IA_HABILITADA=false` por defecto.
+- Los movimientos manuales se clasifican con reglas al guardar; con IA solo desde la acción con previa.
+- El texto se envía como dato JSON delimitado, se declara no confiable y la respuesta no ejecuta acciones.
+- No se guardan prompts ni se registran cuerpos. Revisar la retención del proveedor antes de habilitar.
+
+## 10. Seguridad local
+
+- `app` publica `127.0.0.1:8000:8000`; `db` no publica puertos. Red `datos` interna (app, db) y red `salida` solo para app. Dentro del contenedor, Uvicorn escucha en `0.0.0.0`; el límite es la publicación.
+- Sin inicio de sesión en el MVP: se confía en la sesión del sistema operativo. `obtener_usuario_actual` devuelve el usuario local y es el único punto a sustituir. El `usuario_id` nunca viene del cliente. No exponer por túnel ni proxy.
+- Contra sitios maliciosos y DNS rebinding: `TrustedHost` (`localhost`, `127.0.0.1`), `Origin` exacto y cabecera `X-App-Request: 1` en toda escritura, CORS deshabilitado.
+- CSP `default-src 'self'`, sin scripts en línea; `nosniff`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` en la API. Mostrar texto con `textContent` o autoescape.
+- `.env` ignorado por git y modo 600; `.env.example` sin valores reales. Variables: `POSTGRES_*`, `DATABASE_URL`, `ANTHROPIC_API_KEY`, `IA_*`. La clave solo llega a `app`.
+- Contenedor no root, sistema de archivos de solo lectura con `/tmp` temporal, `no-new-privileges`, sin capacidades. Rol de aplicación sin DDL; migraciones con rol propietario en un servicio Compose de un solo uso.
+- SQL parametrizado, límites de carga, logs sin descripciones, importes ni secretos. Documentación OpenAPI solo en desarrollo.
+- Disco del portátil cifrado recomendado. Respaldo semanal con `pg_dump` cifrado fuera del repositorio y restauración probada.
+
+## 11. Estructura
+
+```text
+compose.yaml  Dockerfile  pyproject.toml  alembic.ini  .env.example
+app/
+  main.py  config.py  db.py  seguridad.py  umbrales.toml
+  modulos/
+    cuentas/ categorias/ movimientos/ presupuestos/ importacion/
+    clasificacion/ tablero/ resumenes/ consejos/ prediccion/
+    ia/            # proveedor, saneador, caché, tope, validador, prompts
+  web/             # plantillas/, estaticos/js, estaticos/css, vendor/
+migraciones/
+pruebas/
+  unitarias/ integracion/ api/ e2e/ datos/   # solo datos sintéticos
+docs/
+```
+
+## 12. Pruebas
+
+- **Unitarias**: importes y fechas, los tres modos CSV, huella y ocurrencia, precedencia de reglas, saneador, marcadores, reglas de consejos, predicción y límites (0, 1, 2, 3, 11, 12 meses).
+- **Integración con PostgreSQL real**: migración desde cero, restricciones, FK entre usuarios, atomicidad, importaciones simultáneas, reservas concurrentes que no pasan el tope, bloqueo y recuperación.
+- **API**: contratos, errores, límites, `Host`/`Origin`, aislamiento con dos usuarios de prueba.
+- **IA falsa**: éxito, caché, JSON inválido, rechazo, corte, 429, tiempo límite, tope. Ninguna prueba automática llama al proveedor. Evaluación real manual, con datos sintéticos y presupuesto explícito.
+- **E2E**: crear perfil, importar, reimportar sin duplicar, corregir categoría, dashboard, resumen sin IA, predicción.
+- **Invariantes**: totales SQL = suma independiente en `Decimal`; cada cifra renderizada = `datos`; ningún dato prohibido llega al proveedor falso.
+
+## 13. Plan de construcción
+
+Se asume que t2–t6 son los cinco pasos del orden de construcción. Cada uno incluye sus pruebas y migración; la migración inicial crea el esquema completo.
+
+| Tarea | Pasos independientes (en paralelo tras el primero) | Terminado cuando |
+|---|---|---|
+| t2 Base, API e importación | (1) Compose, configuración, migración, semilla; (2) cuentas, categorías, movimientos, presupuestos; (3) lector y perfiles CSV; (4) previa, deduplicación y confirmación (tras 3) | Alta manual e importación atómica sin duplicados |
+| t3 Dashboard | (1) consultas; (2) interfaz base y movimientos; (3) gráficos | Cifras coinciden con SQL; estados vacíos. Resumen, consejos y previsto muestran «sin datos» |
+| t4 Clasificación | (1) reglas y correcciones; (2) servicio IA y tope; (3) saneador y previa; (4) integración | Corrección reutilizada; tope nunca superado por reservas; funciona sin IA |
+| t5 Resúmenes y consejos | (1) hechos y plantillas; (2) reglas y evidencia; (3) redacción IA e interfaz | Cifras exactas y evidencia visible |
+| t6 Predicción | (1) series y recurrentes; (2) métodos y evaluación; (3) API y gráfico | Rango, avisos y MAE frente a base |
+
+t4 y t6 pueden avanzar en paralelo tras t2; la interfaz de ambos necesita t3. t5 (1) y (2) no dependen de t4; (3) sí.
