@@ -48,6 +48,14 @@ class ImportacionOut(Esquema):
     confirmada_en: datetime | None
 
 
+class CandidataOut(Esquema):
+    """Movimiento existente con el que coincide una posible duplicada."""
+
+    fecha: date
+    descripcion: str
+    importe: Dinero
+
+
 class FilaOut(Esquema):
     numero: int
     fecha: date | None
@@ -59,6 +67,7 @@ class FilaOut(Esquema):
     transaccion_candidata_id: UUID | None
     enviar_ia: bool
     error_codigo: str | None
+    candidata: CandidataOut | None = None  # solo en el listado de filas
 
 
 class FilaPatch(Esquema):

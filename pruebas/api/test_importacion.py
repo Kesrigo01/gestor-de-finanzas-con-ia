@@ -400,3 +400,31 @@ def test_confirmar_con_cuenta_inactiva(cliente, cuenta, motor_prop):
     assert len(filas(cliente, pendiente["id"])) == 2
     cliente.patch(f"{A}/cuentas/{cuenta['id']}", json={"activa": True})
     assert confirmar(cliente, pendiente["id"]).status_code == 200
+
+
+def test_filas_incluyen_el_movimiento_candidato_solo_del_usuario(cliente, cliente_b, cuenta):
+    manual = cliente.post(f"{A}/transacciones", json={
+        "cuenta_id": cuenta["id"], "fecha": "2026-03-01", "importe": "-45000.00",
+        "descripcion": "Supermercado manual"}).json()
+    p = crear_perfil(cliente)
+    imp = previa(cliente, cuenta, p, csv_signo([("02/03/2026", "COMPRA SUPERMERCADO", "-45.000,00", "")]))
+    fila = filas(cliente, imp["id"])[0]
+    assert fila["estado"] == "posible_duplicada" and fila["transaccion_candidata_id"] == manual["id"]
+    assert fila["candidata"] == {"fecha": "2026-03-01", "descripcion": "Supermercado manual",
+                                 "importe": "-45000.00"}
+    # una fila sin candidato no la trae, y otro usuario no ve nada de la importación
+    imp2 = previa(cliente, cuenta, p, csv_signo([("05/03/2026", "OTRA COSA", "-1.000,00", "")]))
+    assert filas(cliente, imp2["id"])[0]["candidata"] is None
+    assert cliente_b.get(f"{A}/importaciones/{imp['id']}/filas").status_code == 404
+
+
+def test_candidata_anulada_tras_la_previa_ya_no_se_ofrece(cliente, cuenta):
+    manual = cliente.post(f"{A}/transacciones", json={
+        "cuenta_id": cuenta["id"], "fecha": "2026-03-01", "importe": "-45000.00",
+        "descripcion": "Supermercado manual"}).json()
+    p = crear_perfil(cliente)
+    imp = previa(cliente, cuenta, p, csv_signo([("02/03/2026", "COMPRA SUPERMERCADO", "-45.000,00", "")]))
+    assert filas(cliente, imp["id"])[0]["candidata"]["descripcion"] == "Supermercado manual"
+    assert cliente.delete(f"{A}/transacciones/{manual['id']}").status_code == 204
+    fila = filas(cliente, imp["id"])[0]
+    assert fila["estado"] == "posible_duplicada" and fila["candidata"] is None

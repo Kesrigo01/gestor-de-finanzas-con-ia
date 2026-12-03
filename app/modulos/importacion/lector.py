@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
-from app.comun import MAX_ABS
+from app.comun import MAX_ABS, fecha_en_rango
 from app.errores import ErrorApi
 from app.modulos.importacion.perfil import ConfigCsv, ConSigno, DebitoCredito
 from app.texto import normalizar_descripcion
@@ -157,6 +157,10 @@ def leer_csv(contenido: bytes, cfg: ConfigCsv, filas_max: int, descripcion_max: 
             r.fecha = datetime.strptime(fila[idx["fecha"]].strip(), cfg.formato_fecha).date()
         except ValueError:
             r.error = "fecha_invalida"
+            continue
+        if not fecha_en_rango(r.fecha):  # misma constante que mes_a_fecha y las transacciones
+            r.fecha = None
+            r.error = "fecha_fuera_de_rango"
             continue
         try:
             r.importe = _importe(cfg, fila, idx)

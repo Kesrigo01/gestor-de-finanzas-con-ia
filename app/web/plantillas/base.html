@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ titulo }} · Gestor de finanzas</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  {% block cabecera %}{% endblock %}
+</head>
+<body data-pagina="{{ clave }}">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header class="barra">
+    <p class="marca">Gestor de finanzas</p>
+    <nav aria-label="Principal">
+      <ul>
+        {% for destino, nombre in navegacion %}
+        <li><a href="{{ destino }}"{% if destino == ruta %} aria-current="page"{% endif %}>{{ nombre }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </header>
+  <main id="contenido" tabindex="-1">
+    <h1>{% block titulo %}{{ titulo }}{% endblock %}</h1>
+    {% block contenido %}{% endblock %}
+  </main>
+  <div id="avisos" class="avisos" role="status" aria-live="polite"></div>
+  {% block scripts %}{% endblock %}
+  <script type="module" src="/static/js/{{ clave }}.js"></script>
+</body>
+</html>

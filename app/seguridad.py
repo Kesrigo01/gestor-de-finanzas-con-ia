@@ -73,6 +73,10 @@ class CabecerasSeguras:
                     extra.append((b"content-security-policy", CSP.encode()))
                 if ruta.startswith("/api/"):
                     extra.append((b"cache-control", b"no-store"))
+                elif ruta.startswith("/static/"):
+                    # Revalida siempre (ETag): una actualización de la interfaz no queda en caché.
+                    cab[:] = [h for h in cab if h[0].lower() != b"cache-control"]
+                    extra.append((b"cache-control", b"no-cache"))
                 cab.extend(extra)
             await send(mensaje)
 

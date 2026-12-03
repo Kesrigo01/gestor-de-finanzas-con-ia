@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Query
-from pydantic import BaseModel, BeforeValidator, ConfigDict, PlainSerializer
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, PlainSerializer
 from sqlalchemy import Select, and_, or_
 from sqlalchemy.orm import Session
 
@@ -53,11 +53,31 @@ def limite_query(limite: Annotated[int, Query(ge=1, le=200)] = 50) -> int:
     return limite
 
 
+ANIO_MIN, ANIO_MAX = 2000, 2100  # fuera de este rango las fechas desbordan las consultas
+FECHA_MIN, FECHA_MAX = date(ANIO_MIN, 1, 1), date(ANIO_MAX, 12, 31)
+
+
+def fecha_en_rango(f: date) -> bool:
+    return FECHA_MIN <= f <= FECHA_MAX
+
+
+def _validar_fecha(f: date) -> date:
+    if not fecha_en_rango(f):
+        raise ValueError(f"la fecha debe estar entre {FECHA_MIN} y {FECHA_MAX}")
+    return f
+
+
+FechaRazonable = Annotated[date, AfterValidator(_validar_fecha)]
+
+
 def mes_a_fecha(mes: str) -> date:
     try:
-        return datetime.strptime(mes, "%Y-%m").date()
+        f = datetime.strptime(mes, "%Y-%m").date()
     except ValueError as e:
         raise ErrorApi(422, "mes_invalido", "El mes debe tener formato AAAA-MM") from e
+    if not ANIO_MIN <= f.year <= ANIO_MAX:
+        raise ErrorApi(422, "mes_invalido", f"El año debe estar entre {ANIO_MIN} y {ANIO_MAX}")
+    return f
 
 
 def fecha_a_mes(f: date) -> str:
