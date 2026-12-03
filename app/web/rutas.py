@@ -19,6 +19,9 @@ PAGINAS = {
     "/movimientos": ("movimientos", "Movimientos"),
     "/cuentas": ("cuentas", "Cuentas"),
     "/categorias": ("categorias", "Categorías"),
+    "/reglas": ("reglas", "Reglas"),
+    "/clasificacion": ("clasificacion", "Clasificación"),
+    "/privacidad": ("privacidad", "Privacidad"),
     "/presupuestos": ("presupuestos", "Presupuestos"),
     "/importar": ("importar", "Importar movimientos"),
 }

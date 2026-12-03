@@ -13,7 +13,11 @@ from app.config import Config, obtener_config
 from app.db import crear_fabrica, crear_motor, obtener_sesion
 from app.errores import ErrorApi, registrar_errores
 from app.modulos.categorias.rutas import router as categorias
+from app.modulos.clasificacion.rutas import ajustes, clasificacion, reglas
 from app.modulos.cuentas.rutas import router as cuentas
+from app.modulos.ia.proveedor import PRECIOS, ClaudeHaiku, ProveedorIA
+from app.modulos.ia.rutas import router as ia_rutas
+from app.modulos.ia.servicio import ServicioIA
 from app.modulos.importacion import servicio as servicio_importacion
 from app.modulos.importacion.rutas import importaciones, perfiles
 from app.modulos.movimientos.rutas import router as transacciones
@@ -35,10 +39,21 @@ def estado_salud(sesion: Annotated[Session, Depends(obtener_sesion, scope="funct
     return {"estado": "ok", "base_datos": "ok"}
 
 
-def crear_app(config: Config | None = None) -> FastAPI:
+def _crear_ia(fabrica, config: Config, proveedor: ProveedorIA | None) -> ServicioIA:
+    """La clave solo se usa si la IA está habilitada, hay tope, el modelo tiene precio y hay clave.
+    `proveedor` permite inyectar `IAFalsa` en las pruebas: nunca se llama al proveedor real."""
+    if proveedor is None and config.ia_habilitada and config.ia_tope_usd_mensual > 0 \
+            and config.ia_modelo in PRECIOS and config.anthropic_api_key.get_secret_value():
+        proveedor = ClaudeHaiku(config.anthropic_api_key.get_secret_value(),
+                                config.ia_timeout_segundos)
+    return ServicioIA(fabrica, config, proveedor)
+
+
+def crear_app(config: Config | None = None, proveedor_ia: ProveedorIA | None = None) -> FastAPI:
     config = config or obtener_config()
     motor = crear_motor(config.database_url)
     fabrica = crear_fabrica(motor)
+    ia = _crear_ia(fabrica, config, proveedor_ia)
 
     @asynccontextmanager
     async def ciclo(app: FastAPI):
@@ -47,6 +62,10 @@ def crear_app(config: Config | None = None) -> FastAPI:
                 servicio_importacion.purgar_vencidas(s)
         except Exception:
             registro.warning("no se pudo purgar importaciones vencidas al arrancar")
+        try:  # reservas de IA con más de 10 minutos pasan a «incierto» (arquitectura §9)
+            ia.tope.recuperar_viejas()
+        except Exception:
+            registro.warning("no se pudieron recuperar reservas de IA al arrancar")
         yield
         motor.dispose()
 
@@ -56,11 +75,12 @@ def crear_app(config: Config | None = None) -> FastAPI:
         docs_url="/docs" if dev else None, redoc_url=None,
         openapi_url="/openapi.json" if dev else None,
     )
-    app.state.config, app.state.fabrica = config, fabrica
+    app.state.config, app.state.fabrica, app.state.ia = config, fabrica, ia
     registrar_errores(app)
 
     api = APIRouter(prefix="/api/v1")
-    for r in (salud, cuentas, categorias, transacciones, presupuestos, perfiles, importaciones, tablero):
+    for r in (salud, cuentas, categorias, transacciones, presupuestos, perfiles, importaciones, tablero,
+              reglas, clasificacion, ajustes, ia_rutas):
         api.include_router(r)
     app.include_router(api)
     app.include_router(web.router)

@@ -34,8 +34,11 @@ function leerFiltros() {
   return f;
 }
 
-function selectorCategoria(t) {
-  const sel = el('select', { 'aria-label': `Categoría de «${t.descripcion}»` });
+const ORIGENES = { manual: 'Manual', regla: 'Regla', ia: 'IA' };
+const pct = (cadena) => `${Math.round(Number(cadena) * 100)} %`; // solo para mostrar
+
+function selectorCategoria(t, td) {
+  const sel = el('select', { 'aria-label': `Categoría de «${t.descripcion}»`, 'data-cat': t.id });
   if (t.tipo === 'transferencia') {
     sel.append(el('option', { value: '', texto: 'No aplica' }));
     sel.disabled = true;
@@ -48,20 +51,58 @@ function selectorCategoria(t) {
   sel.value = t.categoria_id || '';
   sel.addEventListener('change', async () => {
     const anterior = t.categoria_id || '';
+    const recordar = $('recordar').checked;
     sel.disabled = true;
     try {
-      const r = await enviar('PATCH', `/transacciones/${t.id}`, { categoria_id: sel.value || null, recordar: true });
-      t.categoria_id = r.categoria_id;
-      aviso('Categoría actualizada.');
+      const r = await enviar('PATCH', `/transacciones/${t.id}`, { categoria_id: sel.value || null, recordar });
+      Object.assign(t, r);
+      const aviso_ok = recordar && r.categoria_id ? 'Categoría actualizada. Se recordará para movimientos parecidos.' : 'Categoría actualizada.';
+      if (recordar && r.categoria_id) { // la regla pudo clasificar otros movimientos de la página
+        focoDestino = () => cuerpo.querySelector(`[data-cat="${t.id}"]`)?.focus();
+        await cargar();
+        aviso(aviso_ok); // con la tabla ya recargada: no queda ninguna petición en vuelo
+        return;
+      }
+      aviso(aviso_ok);
+      const nueva = celdaCategoria(t);
+      td.replaceWith(nueva);
+      nueva.querySelector('select').focus();
     } catch (e) {
       sel.value = anterior;
       aviso(mensajeError(e), true);
-    } finally {
       sel.disabled = false;
       sel.focus(); // un select deshabilitado pierde el foco
     }
   });
   return sel;
+}
+
+// Categoría editable, con su origen y confianza (o la sugerencia pendiente de aceptar).
+function celdaCategoria(t) {
+  const td = el('td', {});
+  const pie = [];
+  if (t.categoria_id && ORIGENES[t.origen_categoria]) {
+    pie.push(el('span', { clase: 'etiqueta suave', texto: t.origen_categoria === 'manual' ? 'Manual' : `${ORIGENES[t.origen_categoria]} · confianza ${pct(t.confianza)}` }));
+  } else if (!t.categoria_id && t.categoria_sugerida_id) {
+    const nombre = categorias.find((c) => c.id === t.categoria_sugerida_id)?.nombre ?? '(categoría desconocida)';
+    pie.push(el('span', { clase: 'etiqueta aviso', texto: `Sugerida: ${nombre} · confianza ${pct(t.confianza_sugerida)}` }),
+      el('button', { type: 'button', clase: 'btn chico', texto: 'Aceptar sugerencia', 'aria-label': `Aceptar la sugerencia ${nombre} para «${t.descripcion}»`, onclick: (ev) => aceptarSugerencia(t, ev.currentTarget) }));
+  }
+  td.append(el('div', { clase: 'cat-celda' }, selectorCategoria(t, td), pie.length ? el('div', { clase: 'acciones' }, pie) : null));
+  return td;
+}
+
+async function aceptarSugerencia(t, boton) {
+  await bloqueando(boton, async () => {
+    try {
+      await enviar('POST', `/transacciones/${t.id}/sugerencia/aceptar`, { recordar: $('recordar').checked });
+      focoDestino = () => cuerpo.querySelector(`[data-cat="${t.id}"]`)?.focus();
+      await cargar();
+      aviso('Sugerencia aceptada.');
+    } catch (e) {
+      aviso(mensajeError(e), true);
+    }
+  });
 }
 
 function fila(t) {
@@ -70,7 +111,7 @@ function fila(t) {
     el('td', { texto: fecha(t.fecha) }),
     el('td', { clase: 'desc' }, t.descripcion, ' ', el('span', { clase: 'etiqueta', texto: TIPOS[t.tipo] })),
     el('td', { texto: nombreCuenta(t.cuenta_id) }),
-    el('td', {}, selectorCategoria(t)),
+    celdaCategoria(t),
     el('td', { clase: 'num', texto: `${cop(t.importe)}${esNegativo(t.importe) ? ' (sale)' : ' (entra)'}` }),
     el('td', {}, el('div', { clase: 'acciones' },
       el('button', { type: 'button', clase: 'btn chico', 'data-id': t.id, 'data-accion': 'editar', 'aria-label': `Editar «${t.descripcion}»`, texto: 'Editar', onclick: (ev) => abrirEdicion(t, ev.currentTarget) }),

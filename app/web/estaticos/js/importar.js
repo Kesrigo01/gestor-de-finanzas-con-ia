@@ -1,4 +1,4 @@
-import { enviar, llamar, mensajeError, obtener, todas } from './api.js';
+import { enviar, llamar, llamarConCabeceras, mensajeError, obtener, todas } from './api.js';
 import { cop, fecha, plural } from './formato.js';
 import { $, apilar, aviso, bloqueando, el, errorCampo, estadoCargando, estadoError, limpiarErrores, ocultarEstado, opciones, vaciar } from './ui.js';
 
@@ -12,7 +12,7 @@ const ERRORES_FILA = {
   descripcion_larga: 'La descripción supera 300 caracteres.',
   importe_cero: 'El importe es cero.',
 };
-const S = { perfilGuardado: null, errores: 0, archivo: null, inspeccion: null, perfil: null, importacion: null, cuentaId: null, cuentas: [], perfiles: [], pendientes: new Set() };
+const S = { perfilGuardado: null, errores: 0, archivo: null, inspeccion: null, perfil: null, importacion: null, cuentaId: null, cuentas: [], perfiles: [], pendientes: new Set(), ia: null, aprobacion: null };
 
 function paso(n) {
   for (const i of [1, 2, 3, 4]) $(`paso-${i}`).hidden = i !== n;
@@ -35,6 +35,7 @@ async function iniciar() {
     return;
   }
   ocultarEstado(estado);
+  S.ia = await obtener('/ia/consumo').catch(() => null); // sin estado de IA, la importación sigue igual
   const activas = S.cuentas.filter((c) => c.activa);
   if (!activas.length) {
     $('paso-1').hidden = true;
@@ -222,6 +223,7 @@ async function mostrarPrevia() {
   vaciar($('tabla-filas').tBodies[0]).append(...todo.items.map((f) => el('tr', {}, el('td', { texto: String(f.numero) }), el('td', { texto: celdaFecha(f) }), el('td', { clase: 'desc', texto: f.descripcion ?? '' }),
     el('td', { clase: 'num', texto: celdaImporte(f) }), el('td', {}, el('span', { clase: `etiqueta ${f.estado === 'error' ? 'mal' : f.estado === 'nueva' ? '' : 'aviso'}`, texto: ESTADOS[f.estado] || f.estado })))));
   ['tabla-dudosos', 'tabla-errores', 'tabla-filas'].forEach((id) => apilar($(id)));
+  await mostrarEnvioIa(imp);
   const mas = $('mas-filas');
   mas.hidden = !todo.siguiente;
   mas.textContent = todo.siguiente ? `Se muestran las primeras 50 de ${imp.total} filas.` : '';
@@ -229,6 +231,73 @@ async function mostrarPrevia() {
   actualizarConfirmar();
   ocultarEstado(estado);
   paso(3);
+}
+
+// Con la IA habilitada, la previa muestra el texto saneado de cada fila y los nombres de categoría
+// que saldrían, y deja excluir. La aprobación viaja al confirmar (sin ella no se envía nada); el
+// estado de las casillas es local: no hay una petición por casilla.
+async function mostrarEnvioIa(imp) {
+  const caja = $('envio-ia');
+  caja.hidden = true;
+  S.aprobacion = null;
+  $('confirmar').textContent = 'Confirmar importación';
+  if (!S.ia?.ia_habilitada || !imp.nuevas) return;
+  const [todas_, cats] = await Promise.all([
+    todas(`/importaciones/${imp.id}/filas`), obtener('/clasificacion/categorias-envio'),
+  ]);
+  const filas = todas_.filter((f) => f.texto_ia && f.tipo);
+  if (!filas.length) return;
+  const resumen = () => {
+    const n = [...$('tabla-ia').tBodies[0].querySelectorAll('input:checked')].length;
+    $('ia-resumen').textContent = `${plural(n, 'texto marcado', 'textos marcados')} de ${filas.length}. ${n ? '' : 'Si no marca ninguno, no se envía nada a la IA.'}`;
+    $('confirmar').textContent = n ? `Confirmar y enviar ${plural(n, 'texto', 'textos')} a la IA` : 'Confirmar importación';
+  };
+  vaciar($('tabla-ia').tBodies[0]).append(...filas.map((f) => {
+    const marca = el('input', { type: 'checkbox', 'data-nat': f.tipo, 'data-texto': f.texto_ia, 'aria-label': `Enviar el texto de la fila ${f.numero}` });
+    marca.checked = false; // desmarcadas por defecto: nada se envía sin una marca explícita
+    marca.addEventListener('change', resumen);
+    return el('tr', {}, el('td', {}, marca), el('td', { texto: String(f.numero) }), el('td', { clase: 'desc', texto: f.texto_ia }));
+  }));
+  apilar($('tabla-ia'));
+  $('ia-categorias').textContent = cats.categorias.map((c) => `${c.nombre} (${c.naturaleza})`).join(', ');
+  $('ia-cat-omitidas').hidden = !cats.categorias_omitidas;
+  $('ia-cat-omitidas').textContent = cats.categorias_omitidas ? `${plural(cats.categorias_omitidas, 'categoría no se envía', 'categorías no se envían')} porque su nombre contiene una palabra oculta, un correo, una dirección web o un número largo.` : '';
+  const marcar = (valor) => (ev) => {
+    $('tabla-ia').tBodies[0].querySelectorAll('input').forEach((c) => { c.checked = valor; });
+    resumen();
+    ev.currentTarget.focus();
+  };
+  $('ia-todos').onclick = marcar(true);
+  $('ia-ninguno').onclick = marcar(false);
+  // Un texto se aprueba solo si TODAS las filas con ese texto y naturaleza siguen marcadas.
+  S.aprobacion = () => {
+    const por = new Map();
+    for (const c of $('tabla-ia').tBodies[0].querySelectorAll('input')) {
+      const k = JSON.stringify([c.dataset.nat, c.dataset.texto]);
+      por.set(k, (por.get(k) ?? true) && c.checked);
+    }
+    return {
+      textos_ia: [...por].filter(([, ok]) => ok).map(([k]) => { const [naturaleza, texto] = JSON.parse(k); return { texto, naturaleza }; }),
+      categorias_ia: cats.categorias.map((c) => ({ nombre: c.nombre, naturaleza: c.naturaleza })),
+    };
+  };
+  resumen();
+  caja.hidden = false;
+}
+
+const IA_RESULTADOS = {
+  usada: 'La IA clasificó los textos enviados.', cache: 'Se usaron respuestas guardadas, sin envío.',
+  deshabilitada: '', tope_agotado: 'Se alcanzó el tope mensual de la IA.',
+  no_disponible: 'La IA no respondió; lo pendiente quedó sin categoría.',
+  respuesta_invalida: 'La IA devolvió una respuesta no utilizable; lo pendiente quedó sin categoría.',
+};
+function textoClasificacion(cabecera) {
+  if (!cabecera) return 'No se pudo clasificar automáticamente; puede hacerlo desde «Clasificación».';
+  const c = JSON.parse(cabecera);
+  const partes = [`Clasificación automática: ${plural(c.por_regla, 'por regla', 'por reglas')}, ${plural(c.por_cache + c.por_ia, 'por IA', 'por IA')}, ${plural(c.sugeridas, 'sugerido', 'sugeridos')} y ${plural(c.sin_categoria, 'sin categoría', 'sin categoría')}.`];
+  if (IA_RESULTADOS[c.ia_estado]) partes.push(IA_RESULTADOS[c.ia_estado]);
+  if (c.textos_omitidos) partes.push(`${plural(c.textos_omitidos, 'texto no se envió', 'textos no se enviaron')} a la IA por no estar aprobados.`);
+  return partes.join(' ');
 }
 
 function filaDudosa(f) {
@@ -268,7 +337,8 @@ $('aceptar-errores').addEventListener('change', actualizarConfirmar);
 
 $('confirmar').addEventListener('click', () => bloqueando($('confirmar'), async () => {
   try {
-    const r = await enviar('POST', `/importaciones/${S.importacion.id}/confirmar`, { aceptar_errores: $('aceptar-errores').checked });
+    const { cuerpo: r, cabeceras } = await llamarConCabeceras('POST', `/importaciones/${S.importacion.id}/confirmar`, { json: { aceptar_errores: $('aceptar-errores').checked, ...(S.aprobacion ? S.aprobacion() : {}) } });
+    $('resultado-clasificacion').textContent = textoClasificacion(cabeceras.get('X-Clasificacion'));
     $('resultado').textContent = `Se ${r.nuevas === 1 ? 'importó' : 'importaron'} ${plural(r.nuevas, 'movimiento', 'movimientos')}. ${plural(r.duplicadas, 'fila no se importó', 'filas no se importaron')} porque ya existían o se omitieron.`;
     paso(4);
   } catch (e) {

@@ -49,6 +49,11 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${APP_DB_USER}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
       ENTORNO: ${ENTORNO:-produccion}
+      # IA (arquitectura §9): apagada por defecto. La clave llega solo a este servicio.
+      IA_HABILITADA: ${IA_HABILITADA:-false}
+      IA_MODELO: ${IA_MODELO:-claude-haiku-5-5}
+      IA_TOPE_USD_MENSUAL: ${IA_TOPE_USD_MENSUAL:-10.00}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       migracion:
         condition: service_completed_successfully

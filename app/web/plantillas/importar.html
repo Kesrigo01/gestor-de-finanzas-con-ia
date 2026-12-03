@@ -82,6 +82,17 @@
   <div class="tabla-sc"><table class="tabla apilada" id="tabla-filas"><caption class="oculto">Filas de la previa</caption>
     <thead><tr><th scope="col">Fila</th><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col" class="num">Importe</th><th scope="col">Estado</th></tr></thead><tbody></tbody></table></div>
   <p class="ayuda" id="mas-filas" hidden></p>
+  <div id="envio-ia" hidden>
+    <h3>Textos que se enviarían a la IA</h3>
+    <p class="ayuda">La IA está habilitada. Después de importar, lo que no resuelvan sus reglas ni las respuestas guardadas se enviaría a Anthropic. Se envía todo lo que ve aquí y nada más: estos textos y los nombres de categoría de la lista siguiente, sin importes, fechas, cuentas ni palabras que usted ocultó (puede ocultar palabras en <a href="/privacidad">Privacidad</a>). Si algún texto aún contiene algo personal, quítele la marca y no se enviará. Sin su aprobación en esta pantalla no se envía nada.</p>
+    <h4>Nombres de categoría que acompañan a los textos</h4>
+    <p id="ia-categorias"></p>
+    <p class="ayuda" id="ia-cat-omitidas" hidden></p>
+    <div class="acciones"><button type="button" class="btn chico" id="ia-todos">Marcar todos</button><button type="button" class="btn chico" id="ia-ninguno">Desmarcar todos</button></div>
+    <div class="tabla-sc"><table class="tabla apilada" id="tabla-ia"><caption class="oculto">Textos que se enviarían a la IA, uno por fila de la previa</caption>
+      <thead><tr><th scope="col">Enviar</th><th scope="col">Fila</th><th scope="col">Texto que se enviaría</th></tr></thead><tbody></tbody></table></div>
+    <p class="ayuda" id="ia-resumen" role="status"></p>
+  </div>
   <p class="error-campo" id="e-confirmar" role="alert" hidden></p>
   <div class="acciones"><button type="button" class="btn primario" id="confirmar">Confirmar importación</button><button type="button" class="btn peligro" id="descartar">Descartar</button></div>
 </section>
@@ -89,6 +100,7 @@
 <section id="paso-4" aria-labelledby="h-4" hidden>
   <h2 id="h-4">4. Importación terminada</h2>
   <p id="resultado"></p>
+  <p id="resultado-clasificacion" role="status"></p>
   <div class="acciones"><a class="btn primario" href="/movimientos">Ver movimientos</a><a class="btn" href="/">Ir al resumen</a><button type="button" class="btn" id="otra">Importar otro archivo</button></div>
 </section>
 {% endblock %}

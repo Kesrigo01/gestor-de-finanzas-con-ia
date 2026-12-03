@@ -91,16 +91,16 @@ def limpia(bd_principal, motor_prop):
     from app.semilla import sembrar
 
     with motor_prop.begin() as c:
-        c.execute(text("TRUNCATE usuarios CASCADE"))
+        c.execute(text("TRUNCATE usuarios, consumo_ia_mensual CASCADE"))
         sembrar(c)
     return bd_principal
 
 
-def hacer_cliente(bd: dict, usuario: UUID | None = None, **extra) -> TestClient:
+def hacer_cliente(bd: dict, usuario: UUID | None = None, proveedor_ia=None, **extra) -> TestClient:
     campos = {"database_url": bd["url_app"], "entorno": "produccion", **extra}
     if usuario:
         campos["usuario_local_id"] = usuario
-    cliente = TestClient(crear_app(Config(**campos)), base_url="http://localhost",
+    cliente = TestClient(crear_app(Config(**campos), proveedor_ia), base_url="http://localhost",
                          headers=CABECERAS)
     cliente.__enter__()
     return cliente
@@ -129,3 +129,19 @@ def cuenta(cliente):
     r = cliente.post("/api/v1/cuentas", json={"nombre": "Principal", "tipo": "ahorros"})
     assert r.status_code == 201
     return r.json()
+
+
+@pytest.fixture
+def ia_falsa():
+    from app.modulos.ia.proveedor import IAFalsa
+
+    return IAFalsa()
+
+
+@pytest.fixture
+def cliente_ia(limpia, ia_falsa):
+    """Aplicación con la IA habilitada y el proveedor falso (nunca se llama al real)."""
+    c = hacer_cliente(limpia, proveedor_ia=ia_falsa, ia_habilitada=True,
+                      ia_espera_reintento_segundos=0)
+    yield c
+    c.__exit__(None, None, None)

@@ -23,15 +23,15 @@ def _puerto_libre() -> int:
         return s.getsockname()[1]
 
 
-@pytest.fixture
-def servidor_web(limpia):
+def _servidor(limpia, proveedor_ia=None, **extra):
     puerto = _puerto_libre()
     config = Config(
         database_url=limpia["url_app"], entorno="produccion",
-        origenes_permitidos=f"http://localhost:{puerto},http://127.0.0.1:{puerto}",
+        origenes_permitidos=f"http://localhost:{puerto},http://127.0.0.1:{puerto}", **extra,
     )
     servidor = uvicorn.Server(uvicorn.Config(
-        crear_app(config), host="127.0.0.1", port=puerto, log_level="warning", access_log=False))
+        crear_app(config, proveedor_ia), host="127.0.0.1", port=puerto, log_level="warning",
+        access_log=False))
     hilo = threading.Thread(target=servidor.run, daemon=True)
     hilo.start()
     limite = time.time() + 15
@@ -41,6 +41,37 @@ def servidor_web(limpia):
     yield f"http://localhost:{puerto}"
     servidor.should_exit = True
     hilo.join(timeout=10)
+
+
+@pytest.fixture
+def servidor_web(limpia):
+    yield from _servidor(limpia)
+
+
+@pytest.fixture
+def servidor_web_ia(limpia, ia_falsa):
+    """Servidor con la IA habilitada y el proveedor falso (nunca el real)."""
+    yield from _servidor(limpia, ia_falsa, ia_habilitada=True, ia_espera_reintento_segundos=0)
+
+
+@pytest.fixture
+def api_ia(servidor_web_ia):
+    c = httpx.Client(base_url=f"{servidor_web_ia}/api/v1",
+                     headers={"Origin": servidor_web_ia, "X-App-Request": "1"})
+    yield c
+    c.close()
+
+
+@pytest.fixture
+def pagina_ia(navegador, servidor_web_ia):
+    p = nueva_pagina(navegador)
+    p.base = servidor_web_ia
+    yield p
+    contexto = p.context
+    try:
+        p.vigilante.verificar()
+    finally:
+        contexto.close()
 
 
 @pytest.fixture

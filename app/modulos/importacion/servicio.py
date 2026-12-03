@@ -343,8 +343,13 @@ def descartar(sesion: Session, usuario_id: UUID, imp_id: UUID) -> Importacion:
     return imp
 
 
-def confirmar(sesion: Session, usuario_id: UUID, imp_id: UUID, aceptar_errores: bool) -> Importacion:
-    """Atómica e idempotente. Bloquea importación y cuenta; recalcula duplicados; inserta."""
+def confirmar(sesion: Session, usuario_id: UUID, imp_id: UUID, aceptar_errores: bool,
+              colector: dict | None = None) -> Importacion:
+    """Atómica e idempotente. Bloquea importación y cuenta; recalcula duplicados; inserta.
+
+    `colector` (opcional) recibe `ids` de los movimientos creados e `ids_ia` de los que el usuario
+    dejó habilitados para la IA, para clasificarlos DESPUÉS del commit (arquitectura §5 paso 6).
+    """
     imp = obtener_importacion(sesion, usuario_id, imp_id, bloquear=True)
     if imp.estado == "confirmada":
         return imp  # repetir devuelve el mismo resultado
@@ -411,13 +416,16 @@ def confirmar(sesion: Session, usuario_id: UUID, imp_id: UUID, aceptar_errores: 
         if t is None:
             raise ErrorApi(409, "vinculo_invalido", "El movimiento a vincular ya no está disponible")
         t.huella, t.ocurrencia = f.huella, f.ocurrencia  # conserva sus datos
+    nuevas_tx: list[tuple[Transaccion, bool]] = []
     for f in sorted(importar, key=lambda x: x.numero):
-        sesion.add(Transaccion(
+        tx = Transaccion(
             usuario_id=usuario_id, cuenta_id=imp.cuenta_id, importacion_id=imp.id, fecha=f.fecha,
             importe=f.importe, tipo=f.tipo, descripcion=f.descripcion,
             comercio_normalizado=comercio_normalizado(f.descripcion), origen="csv",
             origen_categoria="ninguno", huella=f.huella, ocurrencia=f.ocurrencia,
-        ))
+        )
+        sesion.add(tx)
+        nuevas_tx.append((tx, f.enviar_ia))
     try:
         sesion.flush()  # la restricción única es la garantía final ante concurrencia
     except IntegrityError as e:
@@ -434,4 +442,7 @@ def confirmar(sesion: Session, usuario_id: UUID, imp_id: UUID, aceptar_errores: 
     except IntegrityError as e:
         raise ErrorApi(409, "archivo_duplicado", "Este archivo ya fue importado") from e
     sesion.refresh(imp)
+    if colector is not None:
+        colector["ids"] = [t.id for t, _ in nuevas_tx]
+        colector["ids_ia"] = {t.id for t, ia in nuevas_tx if ia}
     return imp

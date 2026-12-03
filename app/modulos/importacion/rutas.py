@@ -1,7 +1,8 @@
+import logging
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,7 +10,10 @@ from app.comun import Pagina, limite_query
 from app.db import obtener_sesion
 from app.dependencias import obtener_usuario_actual
 from app.errores import ErrorApi
-from app.modelos import Importacion, Transaccion
+from app.modelos import Importacion, Transaccion, Usuario
+from app.modulos.clasificacion import servicio as clasificacion
+from app.modulos.clasificacion.esquemas import EjecutarOut
+from app.modulos.ia.saneador import sanear
 from app.modulos.importacion import servicio
 from app.modulos.importacion.esquemas import (
     CandidataOut,
@@ -23,6 +27,7 @@ from app.modulos.importacion.esquemas import (
     PerfilPut,
 )
 
+registro = logging.getLogger("gestor.importacion")
 _SIN_CUERPO = ConfirmarIn()  # cuerpo opcional: sin cuerpo equivale a aceptar_errores=false
 perfiles = APIRouter(prefix="/perfiles-csv", tags=["perfiles-csv"])
 importaciones = APIRouter(prefix="/importaciones", tags=["importaciones"])
@@ -92,8 +97,9 @@ def obtener(imp_id: UUID, sesion: Ses, usuario: Usr):
 
 
 @importaciones.get("/{imp_id}/filas", response_model=Pagina[FilaOut])
-def filas(imp_id: UUID, sesion: Ses, usuario: Usr, limite: Annotated[int, Depends(limite_query)],
-          cursor: str | None = None, estado: str | None = None):
+def filas(request: Request, imp_id: UUID, sesion: Ses, usuario: Usr,
+          limite: Annotated[int, Depends(limite_query)], cursor: str | None = None,
+          estado: str | None = None):
     items, sig = servicio.listar_filas(sesion, usuario, imp_id, limite, cursor, estado)
     ids = {i.transaccion_candidata_id for i in items if i.transaccion_candidata_id}
     candidatas = {}
@@ -106,9 +112,15 @@ def filas(imp_id: UUID, sesion: Ses, usuario: Usr, limite: Annotated[int, Depend
                 )
             )
         }
+    ia = request.app.state.ia
+    palabras = list(sesion.scalar(select(Usuario.palabras_ocultar).where(Usuario.id == usuario))
+                    or []) if ia.habilitada else []
     salida = []
     for i in items:
         fila = FilaOut.model_validate(i)
+        if ia.habilitada and i.estado != "error" and i.tipo in ("gasto", "ingreso") \
+                and i.accion in (None, "importar"):
+            fila.texto_ia = sanear(i.descripcion or "", palabras)
         c = candidatas.get(i.transaccion_candidata_id)
         fila.candidata = CandidataOut.model_validate(c) if c else None
         salida.append(fila)
@@ -122,8 +134,30 @@ def editar_fila(imp_id: UUID, numero: int, datos: FilaPatch, sesion: Ses, usuari
 
 
 @importaciones.post("/{imp_id}/confirmar", response_model=ImportacionOut)
-def confirmar(imp_id: UUID, sesion: Ses, usuario: Usr, datos: ConfirmarIn = _SIN_CUERPO):
-    return _salida(sesion, servicio.confirmar(sesion, usuario, imp_id, datos.aceptar_errores))
+def confirmar(imp_id: UUID, request: Request, respuesta: Response, usuario: Usr,
+              datos: ConfirmarIn = _SIN_CUERPO):
+    """Confirma en una transacción; DESPUÉS del commit aplica reglas y, si está habilitada, la IA
+    (sin transacción abierta durante la llamada). Un fallo al clasificar no deshace la importación."""
+    estado = request.app.state
+    colector: dict = {}
+    with estado.fabrica.begin() as sesion:
+        salida = _salida(sesion, servicio.confirmar(sesion, usuario, imp_id, datos.aceptar_errores,
+                                                    colector))
+    if colector.get("ids"):
+        try:
+            # Sin lista aprobada, la aprobación es vacía: nada sale y se cuentan los textos omitidos.
+            aprobacion = clasificacion.Aprobacion(
+                frozenset((t.naturaleza, t.texto) for t in datos.textos_ia or []),
+                frozenset((c.naturaleza, c.nombre) for c in datos.categorias_ia or []))
+            resultado = EjecutarOut(**clasificacion.ejecutar(
+                estado.fabrica, estado.ia, usuario, colector["ids"], usar_ia=estado.ia.habilitada,
+                aprobacion=aprobacion, ids_ia=colector["ids_ia"]))
+            # Cabecera y no campo del cuerpo: repetir confirmar (o confirmar a la vez) debe devolver
+            # exactamente el mismo cuerpo, y solo la llamada que importó clasifica.
+            respuesta.headers["X-Clasificacion"] = resultado.model_dump_json()
+        except Exception as e:
+            registro.warning("no se pudo clasificar lo importado (%s)", type(e).__name__)
+    return salida
 
 
 @importaciones.delete("/{imp_id}", response_model=ImportacionOut)
