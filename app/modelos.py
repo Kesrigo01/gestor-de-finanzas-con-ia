@@ -1,0 +1,141 @@
+"""Modelos ORM de las tablas usadas en t2. El esquema real lo define la migración."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKeyConstraint,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _fk(*cols_destino: str, local: str) -> ForeignKeyConstraint:
+    tabla = cols_destino[0]
+    return ForeignKeyConstraint(["usuario_id", local], [f"{tabla}.usuario_id", f"{tabla}.id"])
+
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(80))
+    zona_horaria: Mapped[str] = mapped_column(String(50))
+    palabras_ocultar: Mapped[list[str]] = mapped_column(ARRAY(Text))
+
+
+class _Propio:
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    usuario_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actualizado_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Cuenta(_Propio, Base):
+    __tablename__ = "cuentas"
+    nombre: Mapped[str] = mapped_column(String(80))
+    tipo: Mapped[str] = mapped_column(String(20))
+    moneda: Mapped[str] = mapped_column(String(3), default="COP")
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Categoria(_Propio, Base):
+    __tablename__ = "categorias"
+    nombre: Mapped[str] = mapped_column(String(60))
+    naturaleza: Mapped[str] = mapped_column(String(10))
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class PerfilCsv(_Propio, Base):
+    __tablename__ = "perfiles_csv"
+    nombre: Mapped[str] = mapped_column(String(80))
+    version: Mapped[int] = mapped_column(Integer)
+    configuracion: Mapped[dict] = mapped_column(JSONB)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Importacion(_Propio, Base):
+    __tablename__ = "importaciones"
+    cuenta_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    perfil_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    archivo_sha256: Mapped[str] = mapped_column(String(64))
+    estado: Mapped[str] = mapped_column(String(15))
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    nuevas: Mapped[int] = mapped_column(Integer, default=0)
+    duplicadas: Mapped[int] = mapped_column(Integer, default=0)
+    errores: Mapped[int] = mapped_column(Integer, default=0)
+    expira_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confirmada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        _fk("cuentas", local="cuenta_id"),
+        _fk("perfiles_csv", local="perfil_id"),
+    )
+
+
+class Transaccion(_Propio, Base):
+    __tablename__ = "transacciones"
+    cuenta_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    categoria_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    importacion_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    fecha: Mapped[date] = mapped_column(Date)
+    importe: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    tipo: Mapped[str] = mapped_column(String(15))
+    descripcion: Mapped[str] = mapped_column(String(300))
+    comercio_normalizado: Mapped[str] = mapped_column(String(160), default="")
+    origen: Mapped[str] = mapped_column(String(10))
+    origen_categoria: Mapped[str] = mapped_column(String(10), default="ninguno")
+    confianza: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    regla_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    categoria_sugerida_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    confianza_sugerida: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    huella: Mapped[str | None] = mapped_column(String(64))
+    ocurrencia: Mapped[int | None] = mapped_column(Integer)
+    anulada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        _fk("cuentas", local="cuenta_id"),
+        _fk("categorias", local="categoria_id"),
+        _fk("importaciones", local="importacion_id"),
+    )
+
+
+class ImportacionFila(_Propio, Base):
+    __tablename__ = "importacion_filas"
+    importacion_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    numero: Mapped[int] = mapped_column(Integer)
+    fecha: Mapped[date | None] = mapped_column(Date)
+    importe: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    tipo: Mapped[str | None] = mapped_column(String(15))
+    descripcion: Mapped[str | None] = mapped_column(String(300))
+    huella: Mapped[str | None] = mapped_column(String(64))
+    ocurrencia: Mapped[int | None] = mapped_column(Integer)
+    estado: Mapped[str] = mapped_column(String(20))
+    accion: Mapped[str | None] = mapped_column(String(15))
+    transaccion_candidata_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    enviar_ia: Mapped[bool] = mapped_column(Boolean, default=True)
+    error_codigo: Mapped[str | None] = mapped_column(String(40))
+    __table_args__ = (_fk("importaciones", local="importacion_id"),)
+
+
+class Presupuesto(_Propio, Base):
+    __tablename__ = "presupuestos"
+    categoria_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    mes: Mapped[date] = mapped_column(Date)
+    importe: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    __table_args__ = (_fk("categorias", local="categoria_id"),)

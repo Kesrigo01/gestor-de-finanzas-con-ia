@@ -38,7 +38,7 @@ flowchart LR
   G -->|HTTPS, datos mínimos| H[API de Claude Haiku]
 ```
 
-Cada módulo separa `rutas` → `servicio` → `repositorio`. Solo el módulo `ia` importa el SDK. La predicción no usa IA. Todo repositorio recibe `usuario_id`.
+Cada módulo separa `rutas` → `servicio`; el acceso a datos va en el servicio, sin capa de repositorio. Solo el módulo `ia` importa el SDK. La predicción no usa IA. Toda consulta filtra por `usuario_id`.
 
 ## 3. Modelo de datos
 
@@ -85,7 +85,7 @@ erDiagram
 | `presupuestos` | `categoria_id uuid`, `mes date`, `importe numeric(18,2)` | `CHECK(importe>=0)`; `UNIQUE(usuario_id,categoria_id,mes)` |
 | `perfiles_csv` | `nombre varchar(80)`, `version int`, `configuracion jsonb`, `activo bool` | `UNIQUE(usuario_id,nombre,version)`. Versiones inmutables: editar crea otra |
 | `importaciones` | `cuenta_id uuid`, `perfil_id uuid`, `archivo_sha256 char(64)`, `estado varchar(15)` (`previa`, `confirmada`, `descartada`), `total int`, `nuevas int`, `duplicadas int`, `errores int`, `expira_en timestamptz`, `confirmada_en timestamptz NULL` | Único parcial `(cuenta_id,archivo_sha256) WHERE estado='confirmada'`; índice `(estado,expira_en)` |
-| `importacion_filas` | `importacion_id uuid`, `numero int`, `fecha date NULL`, `importe numeric(18,2) NULL`, `tipo varchar(15) NULL`, `descripcion varchar(300) NULL`, `huella char(64) NULL`, `ocurrencia int NULL`, `estado varchar(20)` (`nueva`, `duplicada`, `posible_duplicada`, `error`), `accion varchar(15)` (`importar`, `omitir`, `vincular`), `transaccion_candidata_id uuid NULL`, `enviar_ia bool`, `error_codigo varchar(40) NULL` | `UNIQUE(importacion_id,numero)`; FK con `CASCADE`. Se borran al confirmar, descartar o vencer |
+| `importacion_filas` | `importacion_id uuid`, `numero int`, `fecha date NULL`, `importe numeric(18,2) NULL`, `tipo varchar(15) NULL`, `descripcion varchar(300) NULL`, `huella char(64) NULL`, `ocurrencia int NULL`, `estado varchar(20)` (`nueva`, `duplicada`, `posible_duplicada`, `error`), `accion varchar(15)` (`importar`, `omitir`, `vincular`; NULL = posible duplicada sin decidir), `transaccion_candidata_id uuid NULL`, `enviar_ia bool`, `error_codigo varchar(40) NULL` | `UNIQUE(importacion_id,numero)`; FK con `CASCADE`. Se borran al confirmar, descartar o vencer |
 | `resumenes` | `mes date`, `datos jsonb`, `datos_hash char(64)`, `plantilla text`, `texto text`, `origen varchar(10)` (`ia`, `plantilla`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes)` |
 | `consejos` | `mes date`, `regla varchar(40)`, `clave varchar(160)`, `evidencia jsonb`, `evidencia_hash char(64)`, `texto text`, `origen varchar(10)`, `estado varchar(12)` (`activo`, `descartado`, `obsoleto`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes,regla,clave)` |
 | `predicciones` | `mes date`, `categoria_id uuid NULL` (nulo = total), `metodo varchar(30)`, `valor numeric(18,2) NULL`, `minimo numeric(18,2) NULL`, `maximo numeric(18,2) NULL`, `meses_historia int`, `advertencias jsonb`, `mae_modelo numeric(18,2) NULL`, `mae_base numeric(18,2) NULL`, `datos_hash char(64)` | `UNIQUE NULLS NOT DISTINCT(usuario_id,mes,categoria_id)` |
@@ -97,7 +97,7 @@ Semilla idempotente: un usuario y categorías básicas. Los nombres son editable
 
 ## 4. API
 
-Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` con `codigo`, sin datos financieros. Listas con cursor (`limite` 50, máximo 200). Un recurso ajeno devuelve 404.
+Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` con `codigo`, sin datos financieros. Listas con cursor (`limite` 50, máximo 200). Un recurso ajeno devuelve 404. Una transacción por petición: se confirma antes de enviar la respuesta (sesión con `scope="function"`).
 
 | Método y ruta | Uso |
 |---|---|
@@ -105,7 +105,7 @@ Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` c
 | `GET, POST /cuentas`; `PATCH /cuentas/{id}` | Listar, crear, editar o desactivar |
 | `GET, POST /categorias`; `PATCH /categorias/{id}` | Ídem |
 | `GET, POST /transacciones` | Filtros `desde`, `hasta`, `cuenta_id`, `categoria_id`, `tipo`, `texto`, `sin_categoria` |
-| `PATCH, DELETE /transacciones/{id}` | Editar, o anular (lógico). Cambiar categoría acepta `recordar` (por defecto `true`) |
+| `PATCH, DELETE /transacciones/{id}` | Editar, o anular (lógico). Cambiar categoría acepta `recordar` (por defecto `true`; se ignora hasta t4) |
 | `GET, POST /perfiles-csv`; `PUT /perfiles-csv/{id}` | Mapeos; `PUT` crea versión |
 | `POST /perfiles-csv/inspeccionar` | Multipart: devuelve columnas y 10 filas, sin guardar |
 | `POST /importaciones` | Multipart `cuenta_id`, `perfil_id`, `archivo`: crea previa (201) |
@@ -145,18 +145,18 @@ Columnas no mapeadas se descartan.
 
 1. Límites: 5 MB, 10 000 filas, 300 caracteres por descripción. Se lee en memoria; el archivo no se guarda y su nombre no se usa.
 2. Validar y mapear. Cada fila inválida lleva código de error. Tipo inicial: transferencia si coincide un patrón; si no, por signo. El usuario puede corregirlo después.
-3. Detectar duplicados y crear la previa, válida 24 h. Las vencidas se purgan al arrancar y al crear otra.
+3. Detectar duplicados y crear la previa, válida 24 h. Las vencidas se purgan al arrancar y al crear otra: pasan a `descartada`. Operar sobre una previa vencida responde 410; una descartada por el usuario responde 409 mientras no venza.
 4. La previa muestra conteos, errores, duplicados y los textos saneados que irían a IA; se puede excluir cada uno.
-5. Confirmar bloquea importación y cuenta (`FOR UPDATE`), recalcula duplicados, inserta en una transacción y borra filas temporales. Las filas con error se omiten solo tras aceptación explícita. Repetir devuelve el mismo resultado.
+5. Confirmar bloquea importación y cuenta (`FOR UPDATE`), recalcula duplicados, inserta en una transacción y borra filas temporales. `nuevas` pasa a contar las importadas y `duplicadas` las no importadas (duplicadas, omitidas y vinculadas). Las filas con error se omiten solo tras aceptación explícita. Repetir devuelve el mismo resultado.
 6. Después del commit se aplican reglas y, si está habilitada, IA. Un fallo aquí no deshace la importación.
 
 ### Deduplicación
 
 - Archivo: SHA-256 igual ya confirmado en esa cuenta devuelve 409.
-- Huella: SHA-256 de JSON canónico `[versión, cuenta_id, fecha, importe, descripcion_original_normalizada, referencia]`. Con `referencia_unica` y referencia presente: `[versión, cuenta_id, "ref", referencia]`. Normalizar: Unicode NFKC, mayúsculas, espacios colapsados; no quitar dígitos.
+- Huella: SHA-256 de JSON canónico `[versión, cuenta_id, fecha, importe, descripcion_original_normalizada, referencia]`. La versión es la del algoritmo de huella, no la del perfil: con otra versión de perfil, las filas ya importadas salen como duplicadas (un archivo idéntico ya confirmado se rechaza antes, con 409). Con `referencia_unica` y referencia presente: `[versión, cuenta_id, "ref", referencia]`. Normalizar: Unicode NFKC, mayúsculas, espacios colapsados; no quitar dígitos.
 - `ocurrencia`: orden 1..n de cada huella repetida dentro del archivo (con referencia única, siempre 1 y las repeticiones son duplicadas). La fila es duplicada si ya existe `(cuenta, huella, ocurrencia)`. Así, dos compras iguales se conservan y los archivos solapados no duplican.
 - Si dos exportaciones parciales traen cada una solo una de dos compras idénticas, la segunda se marca duplicada; el usuario puede elegir `importar` y recibe ocurrencia `max+1`.
-- Posible duplicado: misma cuenta e importe, fecha ±3 días, contra movimientos manuales, o CSV importados con otro perfil o versión. Requiere decidir `importar`, `omitir` o `vincular`. Vincular solo aplica a manuales sin huella: les asigna la huella y conserva sus datos.
+- Posible duplicado: misma cuenta e importe, fecha ±3 días, contra movimientos manuales, o CSV importados con otro perfil o versión. Requiere decidir `importar`, `omitir` o `vincular`; hasta entonces `accion` es NULL y confirmar responde 409 `decision_pendiente`. Vincular solo aplica a manuales sin huella: les asigna la huella y conserva sus datos.
 - La huella no cambia al editar. Anular la conserva: reimportar no revive el movimiento. La restricción única es la garantía final ante concurrencia.
 
 ## 6. Clasificación
