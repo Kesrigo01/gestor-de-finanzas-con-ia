@@ -1,0 +1,68 @@
+name: gestor-finanzas
+
+x-endurecido: &endurecido
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB en .env}
+    volumes:
+      - datos_pg:/var/lib/postgresql/data
+    networks: [datos]  # sin puertos publicados
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migracion:  # un solo uso: rol de aplicación, migraciones, permisos y semilla
+    build: .
+    <<: *endurecido
+    command: ["python", "-m", "app.migrar"]
+    restart: "no"
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]  # alcanza para una carga de 5 MB
+    environment:
+      DATABASE_URL_MIGRACION: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_DB_USER: ${APP_DB_USER:?defina APP_DB_USER en .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?defina APP_DB_PASSWORD en .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [datos]
+
+  app:
+    build: .
+    <<: *endurecido
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]  # alcanza para una carga de 5 MB
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      ENTORNO: ${ENTORNO:-produccion}
+    depends_on:
+      migracion:
+        condition: service_completed_successfully
+    networks: [datos, salida]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/salud', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  datos:
+    internal: true  # solo app, migracion y db; sin salida a Internet
+  salida: {}        # solo app (publicación del puerto)
+
+volumes:
+  datos_pg:
