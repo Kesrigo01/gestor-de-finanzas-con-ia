@@ -154,3 +154,14 @@ progress.excedido { accent-color: var(--peligro); }
   .tabla.apilada td:first-child { white-space: normal; }
   .tabla.apilada select { max-width: 100%; }
 }
+
+/* t4: clasificación, reglas e IA */
+.nota[role="alert"] { background: var(--peligro-fondo); color: var(--peligro); }
+.cat-celda { display: grid; gap: var(--e1); justify-items: start; }
+.cat-celda .acciones { gap: var(--e1) var(--e2); }
+.etiqueta.suave { background: #eceee8; color: var(--suave); }
+.recordar { margin: 0; }
+#cla-previa .acciones, #cla-resultado + .acciones { margin-top: var(--e3); }
+#envio-ia .tabla-sc { max-height: 24rem; overflow-y: auto; }
+.tabla input[type="checkbox"] { width: 1.5rem; height: 1.5rem; min-height: 0; }
+main section + section { margin-top: var(--e6); }

@@ -27,6 +27,9 @@ const MENSAJES = {
   importacion_vencida: 'La previa venció. Vuelva a cargar el archivo.',
   importacion_descartada: 'La importación fue descartada.',
   origen_no_permitido: 'Abra la aplicación desde localhost, puerto 8000.',
+  regla_duplicada: 'Ya existe una regla con ese patrón.',
+  patron_invalido: 'El patrón debe tener letras (los números largos se ignoran).',
+  sin_sugerencia: 'El movimiento ya no tiene una sugerencia.',
   rango_invalido: 'El rango de meses no es válido.',
   validacion: 'Hay datos que no son válidos. Revise el formulario.',
   error_interno: 'Ocurrió un error interno. Intente de nuevo.',
@@ -47,7 +50,11 @@ function consulta(params) {
   return s ? `?${s}` : '';
 }
 
-export async function llamar(metodo, ruta, { json, form, params } = {}) {
+export async function llamar(metodo, ruta, opciones = {}) {
+  return (await llamarConCabeceras(metodo, ruta, opciones)).cuerpo;
+}
+
+export async function llamarConCabeceras(metodo, ruta, { json, form, params } = {}) {
   const opciones = { method: metodo, headers: { Accept: 'application/json' } };
   if (metodo !== 'GET') opciones.headers['X-App-Request'] = '1';
   if (json !== undefined) {
@@ -62,7 +69,7 @@ export async function llamar(metodo, ruta, { json, form, params } = {}) {
   } catch {
     throw new ErrorApi(0, 'red', 'Sin conexión');
   }
-  if (r.status === 204) return null;
+  if (r.status === 204) return { cuerpo: null, cabeceras: r.headers };
   let cuerpo = null;
   try {
     cuerpo = await r.json();
@@ -72,7 +79,7 @@ export async function llamar(metodo, ruta, { json, form, params } = {}) {
   if (!r.ok) {
     throw new ErrorApi(r.status, cuerpo?.codigo || 'error_http', cuerpo?.title || 'Error', cuerpo?.errores || []);
   }
-  return cuerpo;
+  return { cuerpo, cabeceras: r.headers };
 }
 
 export const obtener = (ruta, params) => llamar('GET', ruta, { params });

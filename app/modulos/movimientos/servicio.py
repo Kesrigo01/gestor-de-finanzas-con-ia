@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -7,8 +8,11 @@ from sqlalchemy.orm import Session
 from app.comun import paginar
 from app.errores import ErrorApi, no_encontrado
 from app.modelos import Categoria, Cuenta, Transaccion
+from app.modulos.clasificacion import servicio as clasificacion
 from app.modulos.movimientos.esquemas import TransaccionIn, TransaccionPatch
 from app.texto import comercio_normalizado
+
+CONF_MANUAL = Decimal("1.000")
 
 
 def _escapar_like(t: str) -> str:
@@ -18,7 +22,8 @@ def _escapar_like(t: str) -> str:
 def listar(
     sesion: Session, usuario_id: UUID, limite: int, cursor: str | None, *,
     desde: date | None, hasta: date | None, cuenta_id: UUID | None, categoria_id: UUID | None,
-    tipo: str | None, texto: str | None, sin_categoria: bool, incluir_anuladas: bool,
+    tipo: str | None, texto: str | None, sin_categoria: bool,
+    incluir_anuladas: bool, con_sugerencia: bool = False,
 ):
     q = select(Transaccion).where(Transaccion.usuario_id == usuario_id)
     if not incluir_anuladas:
@@ -37,6 +42,8 @@ def listar(
         q = q.where(Transaccion.descripcion.ilike(f"%{_escapar_like(texto)}%", escape="\\"))
     if sin_categoria:
         q = q.where(Transaccion.categoria_id.is_(None))
+    if con_sugerencia:
+        q = q.where(Transaccion.categoria_sugerida_id.is_not(None), Transaccion.categoria_id.is_(None))
     return paginar(sesion, q, Transaccion.fecha, Transaccion.id, limite, cursor, descendente=True)
 
 
@@ -70,10 +77,11 @@ def crear(sesion: Session, usuario_id: UUID, datos: TransaccionIn) -> Transaccio
         fecha=datos.fecha, importe=datos.importe, tipo=tipo, descripcion=datos.descripcion.strip(),
         comercio_normalizado=comercio_normalizado(datos.descripcion), origen="manual",
         origen_categoria="manual" if datos.categoria_id else "ninguno",
-        confianza=1 if datos.categoria_id else None,
+        confianza=CONF_MANUAL if datos.categoria_id else None,
     )
     sesion.add(t)
     sesion.flush()
+    clasificacion.clasificar_al_crear(sesion, usuario_id, t)  # reglas al guardar; sin IA
     return t
 
 
@@ -86,16 +94,26 @@ def obtener(sesion: Session, usuario_id: UUID, tx_id: UUID, bloquear: bool = Fal
 
 
 def al_corregir_categoria(sesion: Session, usuario_id: UUID, t: Transaccion, recordar: bool) -> None:
-    """PUNTO DE EXTENSIÓN de t4 (arquitectura §6).
+    """Corrección manual (arquitectura §6): con `recordar`, crea o actualiza la regla exacta del
+    comercio y la aplica a los pendientes sin categoría. Los futuros la usan al clasificarse."""
+    if recordar:
+        clasificacion.recordar_correccion(sesion, usuario_id, t)
 
-    t4 debe, con `recordar=True`, crear o actualizar aquí la regla exacta de `comercio_normalizado`
-    y aplicarla a los pendientes sin categoría. En t2 no hace nada: solo se guarda la categoría
-    con origen manual.
-    """
-    return None
+
+def fijar_categoria(sesion: Session, usuario_id: UUID, t: Transaccion, categoria_id: UUID,
+                    recordar: bool) -> None:
+    """Convierte la categoría en corrección manual (usada al aceptar una sugerencia)."""
+    _validar_categoria(sesion, usuario_id, categoria_id, t.tipo)
+    t.categoria_id, t.origen_categoria, t.confianza, t.regla_id = (
+        categoria_id, "manual", CONF_MANUAL, None)
+    t.categoria_sugerida_id = t.confianza_sugerida = None
+    al_corregir_categoria(sesion, usuario_id, t, recordar)
+    sesion.flush()
 
 
 def editar(sesion: Session, usuario_id: UUID, tx_id: UUID, datos: TransaccionPatch) -> Transaccion:
+    if "categoria_id" in datos.model_fields_set:  # orden único de bloqueo (ver bloquear_usuario)
+        clasificacion.bloquear_usuario(sesion, usuario_id)
     t = obtener(sesion, usuario_id, tx_id, bloquear=True)
     if t.anulada_en is not None:
         raise ErrorApi(409, "transaccion_anulada", "La transacción está anulada")
@@ -119,7 +137,7 @@ def editar(sesion: Session, usuario_id: UUID, tx_id: UUID, datos: TransaccionPat
     if cambia_categoria:
         t.categoria_id = categoria
         t.origen_categoria = "manual" if categoria else "ninguno"
-        t.confianza = 1 if categoria else None
+        t.confianza = CONF_MANUAL if categoria else None
         t.regla_id = None
         t.categoria_sugerida_id = None
         t.confianza_sugerida = None

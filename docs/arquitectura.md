@@ -69,7 +69,7 @@ erDiagram
 - Toda tabla referida por otra de usuario tiene `UNIQUE (usuario_id, id)`. Las FK entre ellas son compuestas `(usuario_id, x_id)`, para impedir cruces entre usuarios. Borrado `RESTRICT` por defecto.
 - Dinero: `numeric(18,2)`, `Decimal` en Python y cadena en JSON (`"-45000.00"`). El navegador formatea con `Intl`; nunca suma. Convertir a número solo se permite para dibujar.
 - Moneda `char(3)` en la cuenta. El MVP solo acepta `COP` (`CHECK`); los cálculos no mezclan monedas.
-- `fecha` es `date`. El mes se guarda como `date` con `CHECK` de día 1. Zona: `America/Bogota`.
+- `fecha` es `date`, entre 2000-01-01 y 2100-12-31: los movimientos rechazan otras fechas y la importación la marca `fecha_fuera_de_rango`. El mes se guarda como `date` con `CHECK` de día 1; en la API (`AAAA-MM`) también va de 2000 a 2100. Zona: `America/Bogota`.
 - Importe con signo: negativo sale, positivo entra. Gasto neto = `-SUM(importe)` con `tipo='gasto'` (un reembolso es gasto positivo). Ingreso = `SUM` con `tipo='ingreso'`. Las transferencias, incluido el pago de tarjeta, no cuentan. Balance = ingreso − gasto.
 - Todos los cálculos excluyen `anulada_en IS NOT NULL`.
 
@@ -104,21 +104,23 @@ Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` c
 | `GET /salud` | API y base de datos; no prueba la IA |
 | `GET, POST /cuentas`; `PATCH /cuentas/{id}` | Listar, crear, editar o desactivar |
 | `GET, POST /categorias`; `PATCH /categorias/{id}` | Ídem |
-| `GET, POST /transacciones` | Filtros `desde`, `hasta`, `cuenta_id`, `categoria_id`, `tipo`, `texto`, `sin_categoria` |
-| `PATCH, DELETE /transacciones/{id}` | Editar, o anular (lógico). Cambiar categoría acepta `recordar` (por defecto `true`; se ignora hasta t4) |
+| `GET, POST /transacciones` | Filtros `desde`, `hasta`, `cuenta_id`, `categoria_id`, `tipo`, `texto`, `sin_categoria`, `incluir_anuladas`, `con_sugerencia` |
+| `PATCH, DELETE /transacciones/{id}` | Editar, o anular (lógico). Cambiar categoría acepta `recordar` (por defecto `true`; con `true` crea o actualiza la regla exacta) |
 | `GET, POST /perfiles-csv`; `PUT /perfiles-csv/{id}` | Mapeos; `PUT` crea versión |
 | `POST /perfiles-csv/inspeccionar` | Multipart: devuelve columnas y 10 filas, sin guardar |
 | `POST /importaciones` | Multipart `cuenta_id`, `perfil_id`, `archivo`: crea previa (201) |
-| `GET /importaciones/{id}`; `GET /importaciones/{id}/filas` | Estado y filas |
+| `GET /importaciones/{id}`; `GET /importaciones/{id}/filas` | Estado y filas; cada fila lleva `candidata` y, si la IA está habilitada, `texto_ia` |
 | `PATCH /importaciones/{id}/filas/{numero}` | Acción y `enviar_ia` |
-| `POST /importaciones/{id}/confirmar`; `DELETE /importaciones/{id}` | Confirmar (idempotente), descartar |
+| `POST /importaciones/{id}/confirmar`; `DELETE /importaciones/{id}` | Confirmar (idempotente), descartar. Confirmar acepta `textos_ia` y `categorias_ia` aprobados; sin ellos no se envía nada. El resultado de la clasificación va en la cabecera `X-Clasificacion` |
 | `GET, POST /reglas`; `PATCH, DELETE /reglas/{id}` | Reglas |
-| `POST /clasificacion/previa` | IDs: textos saneados exactos que se enviarían |
-| `POST /clasificacion/ejecutar` | IDs, `usar_ia`: conteos y estado de IA |
+| `POST /clasificacion/previa` | IDs (máx. 500): textos saneados exactos y nombres de categoría que se enviarían. `ia_estado` null = envío permitido; `deshabilitada`, `tope_agotado` o `bloqueada` = no se envía |
+| `POST /clasificacion/ejecutar` | IDs (máx. 500), `usar_ia`. Con `usar_ia`, son obligatorios `textos` y `categorias` aprobados en la previa (listas vacías = no enviar). Devuelve conteos (incluido `textos_omitidos`) y `ia_estado`. Las casillas vienen desmarcadas |
+| `GET /clasificacion/categorias-envio` | Nombres de categoría que podrían salir a la IA, y cuántos se excluyen |
+| `GET, PUT /ajustes/privacidad` | `palabras_ocultar` (máx. 100, 2–60 caracteres): no salen a la IA; se borran de los textos y excluyen categorías |
 | `POST /transacciones/{id}/sugerencia/aceptar` | Convierte la sugerencia en corrección manual |
 | `GET /presupuestos?mes=`; `PUT /presupuestos/{categoria_id}/{mes}` | Leer, crear o reemplazar |
 | `GET /dashboard?mes=` | Totales, categorías, presupuesto y comparación |
-| `GET /graficos/evolucion?desde=&hasta=`; `GET /graficos/real-vs-previsto?desde=&hasta=` | Series mensuales |
+| `GET /graficos/evolucion?desde=&hasta=`; `GET /graficos/real-vs-previsto?desde=&hasta=` | Series mensuales. `desde` y `hasta` son opcionales (por defecto, 12 meses hasta el actual); máximo 36 meses. Real frente a previsto muestra solo gasto real (`previsto_estado` `no_disponible` hasta t6) y no compara con presupuesto |
 | `GET /resumenes/{mes}`; `POST /resumenes/{mes}/generar` | Leer, generar |
 | `GET /consejos?mes=`; `POST /consejos/{mes}/generar`; `PATCH /consejos/{id}` | Leer, generar, descartar |
 | `GET /predicciones/{mes}`; `POST /predicciones/{mes}/generar` | Leer, generar; solo el mes siguiente |
@@ -165,8 +167,8 @@ Solo gastos e ingresos no anulados. La primera coincidencia gana:
 
 1. Categoría manual: nunca se sobrescribe.
 2. Regla activa de la misma naturaleza: `correccion` antes que `usuario`; luego exacto, prefijo, contiene; luego prioridad menor, patrón más largo e ID. Confianza: exacto 1.000, prefijo 0.950, contiene 0.900.
-3. Respuesta guardada de IA para la misma entrada.
-4. IA, en lotes de hasta 20 comercios distintos.
+3. Respuesta guardada de IA por ítem: clave de texto saneado, naturaleza y nombres de categoría (si cambian las categorías, la caché no sirve).
+4. IA, en lotes de hasta 20 comercios distintos, solo con textos y categorías aprobados.
 5. Sin categoría.
 
 `comercio_normalizado`: mayúsculas sin acentos, espacios colapsados, secuencias de 4+ dígitos eliminadas. Es clave de clasificación; no sirve para deduplicar.
@@ -174,6 +176,16 @@ Solo gastos e ingresos no anulados. La primera coincidencia gana:
 La IA recibe códigos temporales `T1…`, texto saneado, naturaleza y categorías con códigos `C1…`. Devuelve `[{item, categoria|null, confianza: alta|media|baja}]`, guardada como 0.900, 0.700 y 0.400. Se valida que estén todos los ítems una vez, los códigos existan y la naturaleza coincida. Con 0.700 o más se asigna; con menos queda como sugerencia. La confianza es heurística, no una probabilidad calibrada.
 
 Una corrección guarda `manual`, confianza 1 y, con `recordar`, crea o actualiza una regla exacta; se aplica a futuros y a pendientes sin categoría. Cambiar un movimiento ya clasificado por regla o IA exige reclasificar explícitamente.
+
+**Envío a la IA (t4).** Solo sale lo que el usuario aprobó en la previa (`textos`/`textos_ia` y `categorias`/`categorias_ia`). Un grupo se envía solo si su texto y todas las categorías que lo acompañan están aprobados; sin aprobación no sale nada. Límites: 500 IDs y 500 textos en `ejecutar`, 10 000 textos en `confirmar`; 200 categorías. Las categorías con palabra oculta, correo, URL o 4+ dígitos no se envían. Un movimiento solo se envía si no lo resuelve una regla.
+
+Flujo de `ejecutar` (y de la confirmación de importación):
+1. Transacción corta con bloqueo por usuario (`pg_advisory_xact_lock`, antes que las filas de movimientos): reglas y caché.
+2. Llamadas a la IA sin transacción abierta. Antes de cada lote y reintento se releen palabras ocultas y categorías y se repite la comprobación. Plazo de 75 s por lote y 180 s para toda la operación (`IA_TIMEOUT_OPERACION_SEGUNDOS`); `tope_agotado`, `no_disponible` o `deshabilitada` detienen los lotes restantes.
+3. Lo pagado se guarda en la caché y se confirma antes de aplicarlo.
+4. Se aplica bajo bloqueo, revalidando cada movimiento: no anulado, no manual, misma naturaleza y mismo texto saneado, categoría activa y de esa naturaleza, y ninguna regla activa que coincida ahora (la regla gana a la IA).
+
+La previa responde `ia_estado` `bloqueada` (sobrecosto) o `tope_agotado` sin lotes. Con IA deshabilitada, `ejecutar` responde `deshabilitada`.
 
 ## 7. Resumen y consejos
 
@@ -218,7 +230,7 @@ Rango con errores: ± percentil 80 de los errores absolutos (posición `ceil(0.8
 - `output_config.format` con JSON Schema, `thinking` desactivado, sin parámetros de muestreo, herramientas, caché de prompt ni lotes.
 - El esquema usa `additionalProperties:false`; los límites de longitud y reglas de negocio los valida Pydantic. Se comprueba `stop_reason`: rechazo o corte por `max_tokens` es respuesta inválida.
 - `max_tokens`: 2 000 clasificación, 1 500 resumen, 1 000 consejo. Prompt ≤40 000 bytes UTF-8 incluido el esquema.
-- SDK con `max_retries=0` y tiempo límite 30 s. Un reintento propio como máximo (429, 5xx), con nueva reserva. Respuesta inválida no se reintenta. Nunca se cambia a otro proveedor o modelo.
+- SDK con `max_retries=0`; 30 s por llamada y 75 s por lote (incluye espera y reintento); el transporte limita además el tiempo total del cuerpo de la respuesta. Un reintento propio como máximo (429, 408 o 5xx), con nueva reserva y solo si quedan al menos 1 s. Respuesta inválida no se reintenta. Nunca se cambia a otro proveedor o modelo.
 
 Interfaz: `completar(proposito, entrada_minima, esquema) -> ResultadoIA(estado, datos)`; hay implementaciones `ClaudeHaiku` y `IAFalsa` (pruebas). Clave de caché: SHA-256 de propósito, modelo, versión del prompt y esquema, y entrada saneada; se acota por usuario.
 
@@ -230,7 +242,7 @@ Interfaz: `completar(proposito, entrada_minima, esquema) -> ResultadoIA(estado, 
 2. Calcular el máximo: `(bytes_totales + 2 000) × precio_entrada + max_tokens × precio_salida`, por millón y redondeado hacia arriba. Los bytes son una cota conservadora de tokens.
 3. En una transacción corta: bloquear la fila mensual; admitir solo si `gastado + reservado + máximo ≤ tope`; crear consumo `reservado`.
 4. Llamar fuera de la transacción.
-5. Conciliar una sola vez: mover el costo real de `usage` a gastado y liberar la reserva. Registrar también respuestas inválidas cobradas. Un rechazo seguro sin cobro libera. Un tiempo límite o resultado desconocido es `incierto` y carga la reserva completa.
+5. Conciliar una sola vez: mover el costo real de `usage` a gastado y liberar la reserva. Registrar también respuestas inválidas cobradas. Errores 503, 529 y otros 4xx o 429 son `fallido` y liberan. Tiempo límite, conexión, 408, 500, 502, 504 y otros 5xx no declarados son `incierto` y cargan la reserva completa.
 6. Al arrancar, y antes de reservar, las reservas con más de 10 minutos pasan a `incierto`.
 
 Si el costo real supera la reserva (inesperado), se registra completo, se bloquea la IA ese mes y se muestra alerta. Modelo sin precio configurado: IA deshabilitada. Cambiar el tope exige reiniciar; si queda por debajo de lo gastado, bloquea. Segunda barrera recomendada: límite de gasto en la consola del proveedor, con clave dedicada. El tope local no cubre usos externos de la clave ni impuestos.
@@ -241,9 +253,9 @@ Estimación de uso: 25 lotes de clasificación (2 000 tokens de entrada y 1 500 
 
 ### Minimización
 
-- Permitido: comercio saneado, naturaleza, nombres de categorías (clasificación) y hechos cualitativos con marcadores (textos).
+- Permitido: comercio saneado, naturaleza, nombres de categorías (clasificación; sin palabras ocultas, correos, URL ni 4+ dígitos) y hechos cualitativos con marcadores (textos).
 - Prohibido: nombre del usuario, cuentas, saldos, importes, fechas exactas, referencias, IDs de base de datos, CSV y transacciones completas.
-- El saneador quita correos, URL, secuencias de 4+ dígitos (también separadas por espacios o guiones) y `palabras_ocultar`; limita a 80 caracteres. No envía transferencias ni textos con patrones locales de pago entre personas. Si queda vacío o ambiguo, no se envía.
+- El saneador quita correos, URL, secuencias de 4+ dígitos (separadas por cualquier puntuación o espacio), tokens con 4+ dígitos y `palabras_ocultar`; elimina caracteres de formato de ancho cero; limita a 80 caracteres. Las palabras ocultas se detectan sin distinguir mayúsculas, acentos, puntuación ni espacios intermedios, y con homógrafos cirílicos y griegos. No detecta iniciales («J. PEREZ») ni variantes fonéticas. No envía transferencias ni textos con patrones locales de pago entre personas. Si queda vacío o ambiguo, no se envía.
 - El texto libre puede ocultar nombres que una expresión no reconoce: por eso la previa muestra el texto exacto y permite excluirlo. `IA_HABILITADA=false` por defecto.
 - Los movimientos manuales se clasifican con reglas al guardar; con IA solo desde la acción con previa.
 - El texto se envía como dato JSON delimitado, se declara no confiable y la respuesta no ejecuta acciones.
@@ -251,6 +263,7 @@ Estimación de uso: 25 lotes de clasificación (2 000 tokens de entrada y 1 500 
 
 ## 10. Seguridad local
 
+- Cabeceras de caché: la API responde `no-store`; `/static` responde `no-cache` (revalida).
 - `app` publica `127.0.0.1:8000:8000`; `db` no publica puertos. Red `datos` interna (app, db) y red `salida` solo para app. Dentro del contenedor, Uvicorn escucha en `0.0.0.0`; el límite es la publicación.
 - Sin inicio de sesión en el MVP: se confía en la sesión del sistema operativo. `obtener_usuario_actual` devuelve el usuario local y es el único punto a sustituir. El `usuario_id` nunca viene del cliente. No exponer por túnel ni proxy.
 - Contra sitios maliciosos y DNS rebinding: `TrustedHost` (`localhost`, `127.0.0.1`), `Origin` exacto y cabecera `X-App-Request: 1` en toda escritura, CORS deshabilitado.

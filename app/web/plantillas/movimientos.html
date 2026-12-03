@@ -2,6 +2,8 @@
 {% block contenido %}
 <div class="herramientas">
   <p class="ayuda">Importe en pesos colombianos (COP). Negativo = sale, positivo = entra.</p>
+  <div class="campo check recordar"><input type="checkbox" id="recordar" checked aria-describedby="a-recordar"><label for="recordar">Recordar mis correcciones de categoría</label></div>
+  <p class="ayuda" id="a-recordar">Al cambiar una categoría se crea una regla para movimientos parecidos (futuros y pendientes). Las reglas se ven en «Reglas».</p>
   <div class="acciones"><button type="button" class="btn primario" id="nuevo">Agregar movimiento</button>
   <a class="btn" href="/importar">Importar CSV</a></div>
 </div>

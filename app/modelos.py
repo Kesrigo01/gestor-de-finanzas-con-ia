@@ -1,4 +1,4 @@
-"""Modelos ORM de las tablas usadas en t2. El esquema real lo define la migración."""
+"""Modelos ORM de las tablas usadas hasta t4. El esquema real lo define la migración."""
 
 import uuid
 from datetime import date, datetime
@@ -139,3 +139,50 @@ class Presupuesto(_Propio, Base):
     mes: Mapped[date] = mapped_column(Date)
     importe: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     __table_args__ = (_fk("categorias", local="categoria_id"),)
+
+
+class Regla(_Propio, Base):
+    __tablename__ = "reglas_clasificacion"
+    categoria_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True))
+    naturaleza: Mapped[str] = mapped_column(String(10))
+    tipo_patron: Mapped[str] = mapped_column(String(10))
+    patron: Mapped[str] = mapped_column(String(160))
+    prioridad: Mapped[int] = mapped_column(Integer, default=100)
+    origen: Mapped[str] = mapped_column(String(12))
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    __table_args__ = (_fk("categorias", local="categoria_id"),)
+
+
+class RespuestaIA(_Propio, Base):
+    __tablename__ = "respuestas_ia"
+    proposito: Mapped[str] = mapped_column(String(20))
+    clave: Mapped[str] = mapped_column(String(64))
+    modelo: Mapped[str] = mapped_column(String(60))
+    version_prompt: Mapped[str] = mapped_column(String(20))
+    respuesta: Mapped[dict] = mapped_column(JSONB)
+
+
+class ConsumoIAMensual(Base):
+    """Tope global de la instalación: la fila del mes serializa las reservas."""
+
+    __tablename__ = "consumo_ia_mensual"
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    reservado_usd: Mapped[Decimal] = mapped_column(Numeric(12, 8), default=0)
+    gastado_usd: Mapped[Decimal] = mapped_column(Numeric(12, 8), default=0)
+
+
+class ConsumoIA(_Propio, Base):
+    __tablename__ = "consumo_ia"
+    mes: Mapped[date] = mapped_column(Date)
+    proposito: Mapped[str] = mapped_column(String(20))
+    modelo: Mapped[str] = mapped_column(String(60))
+    version_prompt: Mapped[str] = mapped_column(String(20))
+    estado: Mapped[str] = mapped_column(String(12))
+    reserva_usd: Mapped[Decimal] = mapped_column(Numeric(12, 8))
+    costo_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 8))
+    precio_entrada: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    precio_salida: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    tokens_entrada: Mapped[int | None] = mapped_column(Integer)
+    tokens_salida: Mapped[int | None] = mapped_column(Integer)
+    id_solicitud: Mapped[str | None] = mapped_column(String(100))
+    error_codigo: Mapped[str | None] = mapped_column(String(40))

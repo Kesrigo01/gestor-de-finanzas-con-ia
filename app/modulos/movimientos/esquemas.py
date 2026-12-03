@@ -27,8 +27,11 @@ class TransaccionPatch(Esquema):
     importe: Dinero | None = None
     tipo: Tipo | None = None
     descripcion: Recortado300 | None = None
-    # Con `true` (por defecto) t4 creará o actualizará una regla exacta. En t2 se acepta
-    # y se ignora: ver `servicio.al_corregir_categoria`.
+    # Con `true` (por defecto), cambiar la categoría crea o actualiza la regla exacta del comercio.
+    recordar: bool = True
+
+
+class AceptarSugerenciaIn(Esquema):
     recordar: bool = True
 
 
@@ -44,4 +47,7 @@ class TransaccionOut(Esquema):
     origen: str
     origen_categoria: str
     confianza: Decimal | None
+    regla_id: UUID | None = None
+    categoria_sugerida_id: UUID | None = None
+    confianza_sugerida: Decimal | None = None
     anulada_en: datetime | None
