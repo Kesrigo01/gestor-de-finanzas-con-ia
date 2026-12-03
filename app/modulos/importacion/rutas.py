@@ -2,15 +2,17 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.comun import Pagina, limite_query
 from app.db import obtener_sesion
 from app.dependencias import obtener_usuario_actual
 from app.errores import ErrorApi
-from app.modelos import Importacion
+from app.modelos import Importacion, Transaccion
 from app.modulos.importacion import servicio
 from app.modulos.importacion.esquemas import (
+    CandidataOut,
     ConfirmarIn,
     FilaOut,
     FilaPatch,
@@ -93,7 +95,24 @@ def obtener(imp_id: UUID, sesion: Ses, usuario: Usr):
 def filas(imp_id: UUID, sesion: Ses, usuario: Usr, limite: Annotated[int, Depends(limite_query)],
           cursor: str | None = None, estado: str | None = None):
     items, sig = servicio.listar_filas(sesion, usuario, imp_id, limite, cursor, estado)
-    return Pagina[FilaOut](items=[FilaOut.model_validate(i) for i in items], siguiente=sig)
+    ids = {i.transaccion_candidata_id for i in items if i.transaccion_candidata_id}
+    candidatas = {}
+    if ids:  # siempre filtrado por usuario
+        candidatas = {
+            t.id: t for t in sesion.scalars(
+                select(Transaccion).where(
+                    Transaccion.usuario_id == usuario, Transaccion.id.in_(ids),
+                    Transaccion.anulada_en.is_(None),  # una candidata anulada ya no se ofrece
+                )
+            )
+        }
+    salida = []
+    for i in items:
+        fila = FilaOut.model_validate(i)
+        c = candidatas.get(i.transaccion_candidata_id)
+        fila.candidata = CandidataOut.model_validate(c) if c else None
+        salida.append(fila)
+    return Pagina[FilaOut](items=salida, siguiente=sig)
 
 
 @importaciones.patch("/{imp_id}/filas/{numero}", response_model=FilaOut)

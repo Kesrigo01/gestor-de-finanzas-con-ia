@@ -18,7 +18,9 @@ from app.modulos.importacion import servicio as servicio_importacion
 from app.modulos.importacion.rutas import importaciones, perfiles
 from app.modulos.movimientos.rutas import router as transacciones
 from app.modulos.presupuestos.rutas import router as presupuestos
+from app.modulos.tablero.rutas import router as tablero
 from app.seguridad import CabecerasSeguras, CapturarErrores, ProtegerEscrituras, RegistroAcceso
+from app.web import rutas as web
 
 registro = logging.getLogger("gestor")
 salud = APIRouter(tags=["salud"])
@@ -58,9 +60,11 @@ def crear_app(config: Config | None = None) -> FastAPI:
     registrar_errores(app)
 
     api = APIRouter(prefix="/api/v1")
-    for r in (salud, cuentas, categorias, transacciones, presupuestos, perfiles, importaciones):
+    for r in (salud, cuentas, categorias, transacciones, presupuestos, perfiles, importaciones, tablero):
         api.include_router(r)
     app.include_router(api)
+    app.include_router(web.router)
+    app.mount("/static", web.estaticos, name="static")
 
     # De dentro hacia fuera: escrituras, host de confianza, errores, cabeceras, registro. Sin CORS.
     app.add_middleware(

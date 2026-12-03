@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import StringConstraints
 
-from app.comun import Dinero, Esquema
+from app.comun import Dinero, Esquema, FechaRazonable
 
 Recortado300 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
@@ -15,7 +15,7 @@ Tipo = Literal["gasto", "ingreso", "transferencia"]
 class TransaccionIn(Esquema):
     cuenta_id: UUID
     categoria_id: UUID | None = None
-    fecha: date
+    fecha: FechaRazonable
     importe: Dinero
     tipo: Tipo | None = None  # si falta: por signo (negativo gasto, positivo ingreso)
     descripcion: Recortado300
@@ -23,7 +23,7 @@ class TransaccionIn(Esquema):
 
 class TransaccionPatch(Esquema):
     categoria_id: UUID | None = None
-    fecha: date | None = None
+    fecha: FechaRazonable | None = None
     importe: Dinero | None = None
     tipo: Tipo | None = None
     descripcion: Recortado300 | None = None
