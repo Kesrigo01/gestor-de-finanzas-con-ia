@@ -74,9 +74,13 @@ class CabecerasSeguras:
                 if ruta.startswith("/api/"):
                     extra.append((b"cache-control", b"no-store"))
                 elif ruta.startswith("/static/"):
-                    # Revalida siempre (ETag): una actualización de la interfaz no queda en caché.
                     cab[:] = [h for h in cab if h[0].lower() != b"cache-control"]
-                    extra.append((b"cache-control", b"no-cache"))
+                    if ruta.startswith("/static/app/assets/") and mensaje["status"] in (200, 304):
+                        # Archivos con hash en el nombre: el contenido de una URL nunca cambia.
+                        extra.append((b"cache-control", b"public, max-age=31536000, immutable"))
+                    else:
+                        # Revalida siempre (ETag): una actualización de la interfaz no queda en caché.
+                        extra.append((b"cache-control", b"no-cache"))
                 cab.extend(extra)
             await send(mensaje)
 

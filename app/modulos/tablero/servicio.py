@@ -109,12 +109,127 @@ SELECT p.categoria_id, c.nombre, p.importe AS presupuesto, COALESCE(g.gasto, 0) 
        p.importe - COALESCE(g.gasto, 0) AS restante,
        CASE WHEN p.importe > 0 THEN round(COALESCE(g.gasto, 0) * 100 / p.importe, 1) END
          AS porcentaje_usado,
-       COALESCE(g.gasto, 0) > p.importe AS excedido
+       (p.importe > 0 AND COALESCE(g.gasto, 0) > p.importe) AS excedido  -- 0 = «sin tope»
 FROM presupuestos p
 JOIN categorias c ON c.usuario_id = p.usuario_id AND c.id = p.categoria_id
 LEFT JOIN g ON g.categoria_id = p.categoria_id
 WHERE p.usuario_id = :u AND p.mes = :mes
 ORDER BY c.nombre, p.categoria_id
+""")
+
+
+_PRESUPUESTO_TOTAL = text("""
+WITH g AS (
+  SELECT categoria_id, -sum(importe) AS gasto FROM transacciones
+  WHERE usuario_id = :u AND tipo = 'gasto' AND anulada_en IS NULL
+    AND fecha >= :mes AND fecha < CAST(:mes AS date) + interval '1 month'
+  GROUP BY categoria_id
+)
+SELECT sum(p.importe) AS presupuesto, sum(COALESCE(g.gasto, 0)) AS gastado,
+       sum(p.importe) - sum(COALESCE(g.gasto, 0)) AS restante,
+       round(sum(COALESCE(g.gasto, 0)) * 100 / sum(p.importe), 1) AS porcentaje_usado,
+       sum(COALESCE(g.gasto, 0)) > sum(p.importe) AS excedido,
+       array_agg(c.nombre ORDER BY c.nombre, p.categoria_id) AS categorias
+FROM presupuestos p
+JOIN categorias c ON c.usuario_id = p.usuario_id AND c.id = p.categoria_id
+LEFT JOIN g ON g.categoria_id = p.categoria_id
+WHERE p.usuario_id = :u AND p.mes = :mes AND p.importe > 0
+HAVING count(*) > 0
+""")
+
+# Cuatro mayores gastos netos positivos + «Otras». Participación en décimas por mayor residuo:
+# la suma es exactamente 100.0.
+_DISTRIBUCION = text("""
+WITH g AS (
+  SELECT categoria_id, -sum(importe) AS gasto FROM transacciones
+  WHERE usuario_id = :u AND tipo = 'gasto' AND anulada_en IS NULL
+    AND fecha >= :mes AND fecha < CAST(:mes AS date) + interval '1 month'
+  GROUP BY categoria_id
+), r AS (
+  SELECT g.categoria_id, COALESCE(c.nombre, 'Sin categoría') AS nombre, g.gasto,
+         row_number() OVER (ORDER BY g.gasto DESC, COALESCE(c.nombre, 'Sin categoría'),
+                            g.categoria_id) AS pos
+  FROM g LEFT JOIN categorias c ON c.usuario_id = :u AND c.id = g.categoria_id
+  WHERE g.gasto > 0
+), p AS (
+  SELECT CASE WHEN categoria_id IS NULL THEN 'sin_categoria' ELSE 'categoria' END AS tipo,
+         categoria_id, nombre, gasto, pos
+  FROM r WHERE pos <= 4
+  UNION ALL
+  SELECT 'otras', NULL, 'Otras', sum(gasto), 5 FROM r WHERE pos > 4 HAVING count(*) > 0
+), t AS (SELECT sum(gasto) AS total FROM p),
+b AS (
+  SELECT p.*, floor(p.gasto * 1000 / t.total) AS base,
+         p.gasto * 1000 / t.total - floor(p.gasto * 1000 / t.total) AS resto
+  FROM p, t
+), o AS (
+  SELECT b.*, row_number() OVER (ORDER BY resto DESC, pos) AS rk, 1000 - sum(base) OVER () AS faltan
+  FROM b
+)
+SELECT tipo, categoria_id, nombre, gasto,
+       round((base + CASE WHEN rk <= faltan THEN 1 ELSE 0 END) / 10.0, 1) AS participacion
+FROM o ORDER BY pos
+""")
+
+_EXCLUIDAS = text("""
+SELECT count(*) FROM (
+  SELECT categoria_id FROM transacciones
+  WHERE usuario_id = :u AND tipo = 'gasto' AND anulada_en IS NULL
+    AND fecha >= :mes AND fecha < CAST(:mes AS date) + interval '1 month'
+  GROUP BY categoria_id HAVING -sum(importe) < 0
+) x
+""")
+
+_CLASIFICACION = text("""
+SELECT count(*) AS clasificables, count(*) FILTER (WHERE categoria_id IS NULL) AS pendientes,
+       CASE WHEN count(*) > 0
+            THEN round((count(*) - count(*) FILTER (WHERE categoria_id IS NULL)) * 100.0 / count(*), 1)
+       END AS porcentaje_clasificado
+FROM transacciones
+WHERE usuario_id = :u AND tipo IN ('gasto', 'ingreso') AND anulada_en IS NULL
+  AND fecha >= :mes AND fecha < CAST(:mes AS date) + interval '1 month'
+""")
+
+# Meses completos (anteriores al mes en curso) del rango con ingresos o gastos;
+# un mes con solo transferencias no diluye los promedios.
+_PROMEDIOS = text("""
+WITH m AS (
+  SELECT date_trunc('month', fecha) AS mes,
+         COALESCE(sum(importe) FILTER (WHERE tipo = 'ingreso'), 0) AS ingreso,
+         COALESCE(-sum(importe) FILTER (WHERE tipo = 'gasto'), 0) AS gasto
+  FROM transacciones
+  WHERE usuario_id = :u AND anulada_en IS NULL AND tipo IN ('ingreso', 'gasto')
+    AND fecha >= CAST(:desde AS date) AND fecha < CAST(:hasta AS date) + interval '1 month'
+    AND fecha < CAST(:actual AS date)
+  GROUP BY 1
+)
+SELECT round(avg(ingreso), 2) AS ingreso, round(avg(gasto), 2) AS gasto,
+       round(avg(ingreso - gasto), 2) AS balance, count(*) AS meses_incluidos
+FROM m HAVING count(*) > 0
+""")
+
+_CALENDARIO = text("""
+WITH d AS (
+  SELECT CAST(g AS date) AS fecha
+  FROM generate_series(CAST(:mes AS date), CAST(:mes AS date) + interval '1 month - 1 day',
+                       interval '1 day') AS g
+), t AS (
+  SELECT fecha, -sum(importe) AS gasto, count(*) AS movimientos FROM transacciones
+  WHERE usuario_id = :u AND tipo = 'gasto' AND anulada_en IS NULL
+    AND fecha >= :mes AND fecha < CAST(:mes AS date) + interval '1 month'
+  GROUP BY fecha
+), x AS (
+  SELECT d.fecha, COALESCE(t.gasto, 0) AS gasto, COALESCE(t.movimientos, 0) AS movimientos
+  FROM d LEFT JOIN t ON t.fecha = d.fecha
+), mx AS (SELECT GREATEST(max(gasto), 0) AS maximo FROM x)
+SELECT x.fecha,
+       (extract(day FROM x.fecha)::int + extract(isodow FROM CAST(:mes AS date))::int - 2) / 7 + 1
+         AS semana,
+       extract(isodow FROM x.fecha)::int - 1 AS dia_semana,
+       x.gasto, x.movimientos,
+       CASE WHEN x.gasto <= 0 THEN 0 ELSE CAST(ceil(4 * x.gasto / mx.maximo) AS int) END AS nivel,
+       mx.maximo
+FROM x, mx ORDER BY x.fecha
 """)
 
 
@@ -136,6 +251,10 @@ def dashboard(sesion: Session, usuario_id: UUID, mes: date) -> dict:
     parametros = {"u": usuario_id, "mes": mes}
     categorias = sesion.execute(_CATEGORIAS, parametros).mappings().all()
     presupuestos = sesion.execute(_PRESUPUESTOS, parametros).mappings().all()
+    total = sesion.execute(_PRESUPUESTO_TOTAL, parametros).mappings().first()
+    distribucion = sesion.execute(_DISTRIBUCION, parametros).mappings().all()
+    excluidas = sesion.execute(_EXCLUIDAS, parametros).scalar_one()
+    clasificacion = sesion.execute(_CLASIFICACION, parametros).mappings().one()
     anterior = date(mes.year - (mes.month == 1), (mes.month - 2) % 12 + 1, 1)
     return {
         "mes": fecha_a_mes(mes),
@@ -153,11 +272,16 @@ def dashboard(sesion: Session, usuario_id: UUID, mes: date) -> dict:
         },
         "categorias": [dict(c) for c in categorias],
         "presupuestos": [dict(p) for p in presupuestos],
+        "presupuesto_total": dict(total) if total else None,
+        "distribucion": {"partes": [dict(p) for p in distribucion], "excluidas": excluidas},
+        "clasificacion": dict(clasificacion),
     }
 
 
 def evolucion(sesion: Session, usuario_id: UUID, desde: date, hasta: date) -> dict:
     filas = _serie(sesion, usuario_id, desde, hasta)
+    promedios = sesion.execute(_PROMEDIOS, {
+        "u": usuario_id, "desde": desde, "hasta": hasta, "actual": mes_actual()}).mappings().first()
     return {
         "desde": fecha_a_mes(desde), "hasta": fecha_a_mes(hasta),
         "meses": [
@@ -165,6 +289,15 @@ def evolucion(sesion: Session, usuario_id: UUID, desde: date, hasta: date) -> di
              "gasto": f["gasto"], "balance": f["balance"]}
             for f in filas
         ],
+        "promedios": dict(promedios) if promedios else None,
+    }
+
+
+def calendario(sesion: Session, usuario_id: UUID, mes: date) -> dict:
+    filas = sesion.execute(_CALENDARIO, {"u": usuario_id, "mes": mes}).mappings().all()
+    return {
+        "mes": fecha_a_mes(mes), "maximo": filas[0]["maximo"],
+        "dias": [{k: v for k, v in f.items() if k != "maximo"} for f in filas],
     }
 
 
