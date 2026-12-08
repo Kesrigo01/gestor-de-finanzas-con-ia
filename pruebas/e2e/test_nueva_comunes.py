@@ -45,7 +45,7 @@ def datos(api):
 
 
 def _ir(p, ruta):
-    p.goto(f"{p.base}/nueva{ruta}")
+    p.goto(f"{p.base}{ruta}")
     expect(p.get_by_role("heading", level=1)).to_be_visible()
     p.wait_for_load_state("networkidle")
     p.wait_for_timeout(300)

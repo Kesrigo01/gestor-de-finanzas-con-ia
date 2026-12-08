@@ -51,7 +51,7 @@ def _csv(filas) -> bytes:
 
 def _subir(p, contenido: bytes, perfil: str | None = None, cuenta="Cuenta Prueba", delimitador=";"):
     """Paso 1: cuenta, archivo y delimitador; con `perfil` salta a la previa."""
-    p.goto(f"{p.base}/nueva/importar")
+    p.goto(f"{p.base}/importar")
     p.get_by_label("Cuenta de destino").select_option(label=cuenta)
     p.get_by_label("Archivo CSV").set_input_files(files=[{"name": "extracto.csv", "mimeType": "text/csv", "buffer": contenido}])
     if delimitador:
@@ -149,7 +149,7 @@ def _resultado_aviso(p):
 
 def test_paso_uno_valida_y_sin_cuentas_pide_crear_una(pagina, api):
     p = pagina
-    p.goto(f"{p.base}/nueva/importar")
+    p.goto(f"{p.base}/importar")
     expect(p.get_by_text("Primero cree una cuenta")).to_be_visible()
     expect(p.get_by_role("link", name="Ir a cuentas")).to_be_visible()
     api.post("/cuentas", json={"nombre": "Cuenta Prueba", "tipo": "ahorros"})

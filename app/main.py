@@ -85,7 +85,7 @@ def crear_app(config: Config | None = None, proveedor_ia: ProveedorIA | None = N
     app.include_router(api)
     app.include_router(web.router)
     if not web.interfaz_disponible():
-        registro.warning("interfaz/dist no existe: /nueva responderá 503 (%s)", web.DIST)
+        registro.warning("interfaz/dist no existe: las páginas responderán 503 (%s)", web.DIST)
     # /static/app antes de /static: Starlette toma el primer montaje que coincide.
     app.mount("/static/app", web.interfaz_estaticos(), name="static-app")
     app.mount("/static", web.estaticos, name="static")

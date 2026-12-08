@@ -51,7 +51,7 @@ def _sin_desborde(p):
 
 
 def _ir(p, ruta):
-    p.goto(f"{p.base}/nueva{ruta}")
+    p.goto(f"{p.base}{ruta}")
     expect(p.get_by_role("heading", level=1)).to_be_visible()
 
 
@@ -361,7 +361,7 @@ def test_aviso_al_80_por_ciento_y_tope_agotado(navegador, limpia, ia_falsa):
     base = next(gen)
     p = nueva_pagina(navegador)
     try:
-        p.goto(f"{base}/nueva/clasificacion")
+        p.goto(f"{base}/clasificacion")
         expect(p.get_by_test_id("ia-estado")).to_contain_text("Activa")
         ia_falsa.por_defecto = clasificador({})
         api = httpx.Client(base_url=f"{base}/api/v1", headers={"Origin": base, "X-App-Request": "1"})

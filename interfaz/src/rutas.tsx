@@ -17,11 +17,6 @@ const VISTAS: Record<IdPagina, LazyExoticComponent<ComponentType>> = {
 };
 const NoEncontrada = lazy(() => import('./paginas/NoEncontrada'));
 
-/** Prefijo de convivencia temporal (ADR 0002): /nueva/… hasta alcanzar la paridad. */
-export function basenameDe(ruta: string): string {
-  return ruta === '/nueva' || ruta.startsWith('/nueva/') ? '/nueva' : '';
-}
-
 export function Rutas() {
   return (
     <Routes>
