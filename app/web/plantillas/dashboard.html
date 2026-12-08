@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block cabecera %}{% endblock %}
+{% block contenido %}
+<div class="herramientas">
+  <div class="selector-mes" role="group" aria-label="Mes">
+    <button type="button" id="mes-ant" class="btn">Mes anterior</button>
+    <label for="mes">Mes (AAAA-MM)</label>
+    <input type="month" id="mes" placeholder="AAAA-MM" pattern="\d{4}-\d{2}" aria-describedby="a-mes">
+    <button type="button" id="mes-sig" class="btn">Mes siguiente</button>
+  </div>
+  <p class="ayuda" id="a-mes">Formato AAAA-MM, por ejemplo 2026-03.</p>
+  <p class="error-campo" id="e-mes" hidden></p>
+  <div class="acciones">
+    <a class="btn primario" href="/importar">Importar movimientos</a>
+    <a class="btn" href="/movimientos">Ver movimientos</a>
+  </div>
+</div>
+<p id="anuncio" class="oculto" role="status"></p>
+<div id="estado" class="estado" hidden aria-live="polite"></div>
+<div id="contenido-dash" hidden>
+  <p id="nota-parcial" class="nota" hidden></p>
+  <section aria-labelledby="t-cifras">
+    <h2 id="t-cifras" class="oculto">Cifras del mes</h2>
+    <div class="cifras" id="cifras"></div>
+  </section>
+  <div class="rejilla">
+    <section class="tarjeta" aria-labelledby="t-cat">
+      <h2 id="t-cat">Gasto por categoría</h2>
+      <div class="grafico"><canvas id="g-categorias" role="img" aria-label="Gráfico de barras: gasto por categoría del mes"></canvas></div>
+      <details class="alt"><summary>Ver como tabla</summary><div class="tabla-sc" id="t-categorias"></div></details>
+    </section>
+    <section class="tarjeta" aria-labelledby="t-pres">
+      <h2 id="t-pres">Presupuesto por categoría</h2>
+      <div id="presupuestos"></div>
+      <div class="grafico" id="caja-g-pres"><canvas id="g-presupuestos" role="img" aria-label="Gráfico de barras: presupuesto y gasto por categoría"></canvas></div>
+      <details class="alt"><summary>Ver como tabla</summary><div class="tabla-sc" id="t-presupuestos"></div></details>
+    </section>
+    <section class="tarjeta ancha" aria-labelledby="t-evo">
+      <h2 id="t-evo">Evolución mensual</h2>
+      <p class="ayuda">Últimos 12 meses hasta el mes elegido. Los meses sin movimientos quedan vacíos, no en cero.</p>
+      <div class="grafico"><canvas id="g-evolucion" role="img" aria-label="Gráfico de líneas: ingreso, gasto y balance por mes"></canvas></div>
+      <details class="alt"><summary>Ver como tabla</summary><div class="tabla-sc" id="t-evolucion"></div></details>
+    </section>
+    <section class="tarjeta ancha" aria-labelledby="t-rvp">
+      <h2 id="t-rvp">Real frente a previsto</h2>
+      <p class="ayuda" id="aviso-previsto">El previsto aún no está disponible: se calculará en una próxima versión. Mientras tanto se muestra el gasto real. El presupuesto se compara por categoría en el gráfico «Presupuesto por categoría».</p>
+      <div class="grafico"><canvas id="g-rvp" role="img" aria-label="Gráfico de barras: gasto real por mes; el previsto aún no está disponible"></canvas></div>
+      <details class="alt"><summary>Ver como tabla</summary><div class="tabla-sc" id="t-rvp-tabla"></div></details>
+    </section>
+    <section class="tarjeta" aria-labelledby="t-res">
+      <h2 id="t-res">Resumen del mes</h2>
+      <p class="vacio-pendiente">Sin datos: el resumen aún no está disponible.</p>
+    </section>
+    <section class="tarjeta" aria-labelledby="t-con">
+      <h2 id="t-con">Consejos de ahorro</h2>
+      <p class="vacio-pendiente">Sin datos: los consejos aún no están disponibles.</p>
+    </section>
+    <section class="tarjeta" aria-labelledby="t-pre">
+      <h2 id="t-pre">Gasto previsto del próximo mes</h2>
+      <p class="vacio-pendiente">Sin datos: la previsión aún no está disponible.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/vendor/chartjs/chart.umd.min.js" defer></script>{% endblock %}

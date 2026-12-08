@@ -1,0 +1,44 @@
+[project]
+name = "gestor-finanzas"
+version = "0.1.0"
+description = "Gestor personal de finanzas con IA (MVP local)"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.34",
+  "python-multipart>=0.0.20",
+  "pydantic-settings>=2.7",
+  "sqlalchemy>=2.0.36",
+  "psycopg[binary]>=3.2.10",
+  "alembic>=1.14",
+  "jinja2>=3.1.6",
+  "anthropic>=2.16.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "httpx>=0.28",
+  "ruff>=0.8",
+  "playwright>=1.65.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "S608"]
+
+[tool.ruff.lint.per-file-ignores]
+"pruebas/**" = ["E501", "S105", "S106", "S603", "S607", "S311"]
+
+[tool.pytest.ini_options]
+testpaths = ["pruebas"]
+addopts = "-q"
+filterwarnings = ["error::pydantic.warnings.UnsupportedFieldAttributeWarning"]

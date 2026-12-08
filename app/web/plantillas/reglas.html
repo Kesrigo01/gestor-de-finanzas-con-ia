@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block contenido %}
+<p class="ayuda">Una regla asigna una categoría cuando la descripción del movimiento coincide con un texto. Gana la primera que coincida: primero las que nacen de sus correcciones, luego «exacto», «prefijo» y «contiene», y después la prioridad menor (0 es la más alta) y el texto más largo. La categoría que usted elige a mano nunca se cambia sola.</p>
+<form id="form-regla" class="filtros" novalidate aria-label="Nueva regla">
+  <div class="campo"><label for="r-patron">Texto a buscar</label><input type="text" id="r-patron" maxlength="160" required aria-describedby="a-r-patron"><p class="ayuda" id="a-r-patron">Sin tildes ni mayúsculas; los números de 4 o más cifras se ignoran.</p><p class="error-campo" id="e-r-patron" hidden></p></div>
+  <div class="campo"><label for="r-tipo">Cómo coincide</label>
+    <select id="r-tipo"><option value="contiene">Contiene el texto</option><option value="prefijo">Empieza con el texto</option><option value="exacto">Es exactamente el texto</option></select></div>
+  <div class="campo"><label for="r-cat">Categoría</label><select id="r-cat" required></select><p class="error-campo" id="e-r-cat" hidden></p></div>
+  <div class="campo"><label for="r-prio">Prioridad</label><input type="number" id="r-prio" min="0" max="10000" value="100"></div>
+  <div class="campo check"><input type="checkbox" id="r-aplicar" checked><label for="r-aplicar">Aplicar a los movimientos sin categoría</label></div>
+  <div class="campo acciones"><button type="submit" class="btn primario" id="r-crear">Crear regla</button></div>
+</form>
+<p class="error-campo" id="e-general" role="alert" hidden></p>
+<div id="estado" class="estado" hidden aria-live="polite"></div>
+<div id="lista" hidden>
+  <div class="tabla-sc"><table class="tabla apilada" id="tabla">
+    <caption class="oculto">Reglas de clasificación, en orden de precedencia</caption>
+    <thead><tr><th scope="col">Texto</th><th scope="col">Coincidencia</th><th scope="col">Categoría</th><th scope="col">Origen</th><th scope="col" class="num">Prioridad</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+    <tbody></tbody></table></div>
+</div>
+<dialog id="dlg-borrar" aria-labelledby="dlg-borrar-t">
+  <form method="dialog">
+    <h2 id="dlg-borrar-t">Eliminar regla</h2>
+    <p id="borrar-texto"></p>
+    <p class="ayuda">Los movimientos ya clasificados conservan su categoría.</p>
+    <div class="acciones"><button type="button" class="btn peligro" id="borrar-ok">Eliminar</button><button type="button" class="btn" id="borrar-no">Conservar</button></div>
+  </form>
+</dialog>
+{% endblock %}
