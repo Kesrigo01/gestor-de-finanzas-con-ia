@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@import "./corbel.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Mapa completo de tokens shadcn y de Corbel hacia utilidades de Tailwind. */
+@theme inline {
+  --color-background: var(--cb-bg);
+  --color-foreground: var(--cb-text);
+  --color-card: var(--cb-float);
+  --color-card-foreground: var(--cb-text);
+  --color-popover: var(--cb-float);
+  --color-popover-foreground: var(--cb-text);
+  --color-primary: var(--cb-pill);
+  --color-primary-foreground: var(--cb-on-pill);
+  --color-secondary: var(--cb-glass-2);
+  --color-secondary-foreground: var(--cb-text);
+  --color-muted: var(--cb-well);
+  --color-muted-foreground: var(--cb-muted);
+  --color-accent: var(--cb-primary-soft);
+  --color-accent-foreground: var(--cb-primary-ink);
+  --color-destructive: var(--cb-down);
+  --color-border: var(--cb-line);
+  --color-input: var(--cb-line-2);
+  --color-ring: var(--cb-text);
+  --radius-lg: 22px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+}
+
+@layer base {
+  html { color-scheme: light; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  body { margin: 0; min-height: 100dvh; }
+}

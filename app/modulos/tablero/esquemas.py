@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -43,6 +44,38 @@ class LineaPresupuesto(Esquema):
     excedido: bool
 
 
+class PresupuestoTotal(Esquema):
+    """Presupuesto usado: solo categorías con presupuesto > 0 (0 = «sin tope»)."""
+
+    presupuesto: Dinero
+    gastado: Dinero
+    restante: Dinero
+    porcentaje_usado: Porcentaje
+    excedido: bool
+    categorias: list[str]  # nombres incluidos en la suma
+
+
+class ParteDistribucion(Esquema):
+    tipo: Literal["categoria", "sin_categoria", "otras"]
+    categoria_id: UUID | None
+    nombre: str
+    gasto: Dinero
+    participacion: Porcentaje  # un decimal; las partes suman exactamente 100.0
+
+
+class Distribucion(Esquema):
+    """Cuatro mayores gastos netos positivos y «Otras»."""
+
+    partes: list[ParteDistribucion]
+    excluidas: int  # categorías con reembolso neto, fuera del reparto
+
+
+class Clasificacion(Esquema):
+    clasificables: int  # gastos e ingresos vivos del mes
+    pendientes: int  # sin categoría
+    porcentaje_clasificado: Porcentaje | None  # nulo si no hay clasificables
+
+
 class Pendiente(Esquema):
     """Resumen, consejos y previsto aún no existen (t5 y t6): nunca se inventan datos."""
 
@@ -60,6 +93,9 @@ class DashboardOut(Esquema):
     comparacion: Comparacion
     categorias: list[CategoriaGasto]
     presupuestos: list[LineaPresupuesto]
+    presupuesto_total: PresupuestoTotal | None  # nulo sin presupuestos con tope
+    distribucion: Distribucion
+    clasificacion: Clasificacion
     resumen: Pendiente = Pendiente()
     consejos: Pendiente = Pendiente()
     prevision: Pendiente = Pendiente()
@@ -73,11 +109,19 @@ class PuntoEvolucion(Esquema):
     balance: Dinero | None
 
 
+class Promedios(Esquema):
+    ingreso: Dinero
+    gasto: Dinero
+    balance: Dinero
+    meses_incluidos: int  # meses con datos y completos (se excluye el mes en curso)
+
+
 class EvolucionOut(Esquema):
     desde: str
     hasta: str
     moneda: Literal["COP"] = "COP"
     meses: list[PuntoEvolucion]
+    promedios: Promedios | None  # nulo si ningún mes cumple
 
 
 class PuntoRealPrevisto(Esquema):
@@ -93,3 +137,19 @@ class RealPrevistoOut(Esquema):
     moneda: Literal["COP"] = "COP"
     previsto_estado: Literal["no_disponible"] = "no_disponible"
     meses: list[PuntoRealPrevisto]
+
+
+class DiaCalendario(Esquema):
+    fecha: date
+    semana: int  # fila: semana del mes desde 1 (lunes a domingo)
+    dia_semana: int  # columna: 0 = lunes ... 6 = domingo
+    gasto: Dinero  # gasto neto del día (un reembolso neto es negativo)
+    movimientos: int
+    nivel: Literal[0, 1, 2, 3, 4]
+
+
+class CalendarioOut(Esquema):
+    mes: str
+    moneda: Literal["COP"] = "COP"
+    maximo: Dinero  # mayor gasto neto diario positivo del mes; 0.00 si no hay
+    dias: list[DiaCalendario]  # solo los días del mes

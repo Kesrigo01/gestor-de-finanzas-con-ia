@@ -17,6 +17,21 @@ from app.main import crear_app  # noqa: E402
 SIN_CHROMIUM = "Chromium de Playwright no instalado: ejecute `uv run playwright install chromium`"
 
 
+def exigir_compilado() -> None:
+    """La interfaz React exige su compilado: falla con un motivo claro (no se omite en silencio)."""
+    from app.web import rutas
+
+    if not rutas.interfaz_disponible():
+        pytest.fail(
+            f"Falta el compilado de la interfaz ({rutas.DIST}). Ejecute `npm ci && npm run build` "
+            "en interfaz/ antes de las pruebas de /nueva.", pytrace=False)
+
+
+@pytest.fixture
+def compilado():
+    exigir_compilado()
+
+
 def _puerto_libre() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

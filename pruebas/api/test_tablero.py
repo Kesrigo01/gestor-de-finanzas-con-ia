@@ -1,5 +1,6 @@
 """Dashboard y gráficos: las cifras SQL se comparan con una suma independiente en Decimal."""
 
+import math
 import random
 from collections import defaultdict
 from datetime import date
@@ -241,7 +242,9 @@ def test_presupuestos_sin_gasto_y_tope_cero(cliente, cuenta):
     assert p["Salud"] | {"categoria_id": None} == {
         "categoria_id": None, "nombre": "Salud", "presupuesto": "300.00", "gastado": "0.00",
         "restante": "300.00", "porcentaje_usado": "0.0", "excedido": False}
-    assert p["Ropa"]["porcentaje_usado"] is None and p["Ropa"]["excedido"] is True
+    # presupuesto 0 = «sin tope»: ni porcentaje ni excedido, también en el servidor
+    assert p["Ropa"]["porcentaje_usado"] is None and p["Ropa"]["excedido"] is False
+    assert p["Ropa"]["restante"] == "-20.00"
     # los presupuestos de otro mes no aparecen
     assert _dash(cliente, "2026-04")["presupuestos"] == []
 
@@ -299,3 +302,184 @@ def test_aislamiento_entre_usuarios(cliente, cliente_b, cuenta):
 def test_lectura_sin_cache(cliente, cuenta):
     r = cliente.get(f"{A}/dashboard", params={"mes": "2026-03"})
     assert r.headers["cache-control"] == "no-store"
+
+
+# --- Datos nuevos del servidor (diseño visual §2) ---------------------------------------------
+
+
+def _cal(c, mes):
+    r = c.get(f"{A}/graficos/calendario", params={"mes": mes})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_presupuesto_total_solo_categorias_con_tope(cliente, cuenta):
+    cats = _categorias(cliente)
+    assert _dash(cliente, "2026-03")["presupuesto_total"] is None
+    cliente.put(f"{A}/presupuestos/{cats['Ropa']['id']}/2026-03", json={"importe": "0.00"})
+    _tx(cliente, cuenta, "2026-03-02", "-20.00", "gasto", categoria=cats["Ropa"]["id"])
+    # solo con presupuesto 0 («sin tope»): sin medidor
+    assert _dash(cliente, "2026-03")["presupuesto_total"] is None
+    cliente.put(f"{A}/presupuestos/{cats['Salud']['id']}/2026-03", json={"importe": "300.00"})
+    cliente.put(f"{A}/presupuestos/{cats['Entretenimiento']['id']}/2026-03", json={"importe": "200.50"})
+    _tx(cliente, cuenta, "2026-03-03", "-100.10", "gasto", categoria=cats["Salud"]["id"])
+    _tx(cliente, cuenta, "2026-03-04", "-300.55", "gasto", categoria=cats["Entretenimiento"]["id"])
+    _tx(cliente, cuenta, "2026-03-04", "-999.00", "gasto")  # sin categoría: no entra
+    anulada = _tx(cliente, cuenta, "2026-03-05", "-777.00", "gasto", categoria=cats["Salud"]["id"])
+    cliente.delete(f"{A}/transacciones/{anulada['id']}")
+    t = _dash(cliente, "2026-03")["presupuesto_total"]
+    assert t == {"presupuesto": "500.50", "gastado": "400.65", "restante": "99.85",
+                 "porcentaje_usado": "80.0", "excedido": False, "categorias": ["Entretenimiento", "Salud"]}
+    _tx(cliente, cuenta, "2026-03-06", "-200.00", "gasto", categoria=cats["Salud"]["id"])
+    t = _dash(cliente, "2026-03")["presupuesto_total"]
+    assert t["excedido"] is True and t["restante"] == "-100.15" and t["porcentaje_usado"] == "120.0"
+
+
+def test_dona_cuatro_mas_otras_suma_cien(cliente, cuenta):
+    cats = _categorias(cliente)
+    nombres = ["Vivienda", "Alimentación", "Transporte", "Salud", "Entretenimiento", "Ropa"]
+    montos = ["100.00", "100.00", "100.00", "100.00", "100.00", "100.00"]  # 16,666…: residuos iguales
+    for n, m in zip(nombres, montos, strict=True):
+        _tx(cliente, cuenta, "2026-03-02", f"-{m}", "gasto", categoria=cats[n]["id"])
+    _tx(cliente, cuenta, "2026-03-03", "-100.00", "gasto")  # sin categoría
+    d = _dash(cliente, "2026-03")["distribucion"]
+    partes = d["partes"]
+    assert len(partes) == 5 and partes[-1]["tipo"] == "otras" and partes[-1]["categoria_id"] is None
+    assert partes[-1]["nombre"] == "Otras" and partes[-1]["gasto"] == "300.00"
+    assert sum(Decimal(p["gasto"]) for p in partes) == Decimal("700.00")
+    assert sum(Decimal(p["participacion"]) for p in partes) == Decimal("100.0")
+    assert all(p["tipo"] in ("categoria", "sin_categoria") for p in partes[:-1])
+    assert all(len(p["participacion"].split(".")[1]) == 1 for p in partes)
+    assert d["excluidas"] == 0
+
+
+def test_dona_pocas_categorias_sin_otras_y_reembolso_excluido(cliente, cuenta):
+    cats = _categorias(cliente)
+    _tx(cliente, cuenta, "2026-03-02", "-300.00", "gasto", categoria=cats["Salud"]["id"])
+    _tx(cliente, cuenta, "2026-03-02", "-100.00", "gasto")
+    _tx(cliente, cuenta, "2026-03-03", "50.00", "gasto", categoria=cats["Ropa"]["id"])  # reembolso neto
+    _tx(cliente, cuenta, "2026-03-03", "-70.00", "transferencia")
+    d = _dash(cliente, "2026-03")["distribucion"]
+    assert [(p["tipo"], p["nombre"], p["gasto"], p["participacion"]) for p in d["partes"]] == [
+        ("categoria", "Salud", "300.00", "75.0"), ("sin_categoria", "Sin categoría", "100.00", "25.0")]
+    assert d["excluidas"] == 1
+    vacio = _dash(cliente, "2026-04")["distribucion"]
+    assert vacio == {"partes": [], "excluidas": 0}
+
+
+def test_dona_participacion_por_mayor_residuo(cliente, cuenta):
+    cats = _categorias(cliente)
+    for n, m in (("Salud", "1"), ("Ropa", "1"), ("Entretenimiento", "1")):
+        _tx(cliente, cuenta, "2026-03-02", f"-{m}.00", "gasto", categoria=cats[n]["id"])
+    d = _dash(cliente, "2026-03")["distribucion"]["partes"]
+    assert sorted(p["participacion"] for p in d) == ["33.3", "33.3", "33.4"]
+
+
+def test_clasificacion_del_mes(cliente, cuenta):
+    cats = _categorias(cliente)
+    assert _dash(cliente, "2026-03")["clasificacion"] == {
+        "clasificables": 0, "pendientes": 0, "porcentaje_clasificado": None}
+    _tx(cliente, cuenta, "2026-03-02", "-10.00", "gasto", categoria=cats["Salud"]["id"])
+    _tx(cliente, cuenta, "2026-03-02", "-10.00", "gasto")
+    _tx(cliente, cuenta, "2026-03-02", "10.00", "ingreso", categoria=cats["Salario"]["id"])
+    _tx(cliente, cuenta, "2026-03-02", "-10.00", "transferencia")  # no es clasificable
+    x = _tx(cliente, cuenta, "2026-03-02", "-10.00", "gasto")
+    cliente.delete(f"{A}/transacciones/{x['id']}")  # anulada: no cuenta
+    _tx(cliente, cuenta, "2026-04-02", "-10.00", "gasto")  # otro mes
+    assert _dash(cliente, "2026-03")["clasificacion"] == {
+        "clasificables": 3, "pendientes": 1, "porcentaje_clasificado": "66.7"}
+
+
+def test_promedios_solo_meses_completos_con_datos(cliente, cuenta, monkeypatch):
+    monkeypatch.setattr(servicio, "hoy", lambda: date(2026, 3, 15))
+    params = {"desde": "2025-12", "hasta": "2026-03"}
+    assert cliente.get(f"{A}/graficos/evolucion", params=params).json()["promedios"] is None
+    _tx(cliente, cuenta, "2025-12-02", "-100.00", "gasto")
+    _tx(cliente, cuenta, "2025-12-03", "1000.00", "ingreso")
+    _tx(cliente, cuenta, "2026-02-02", "-201.00", "gasto")
+    _tx(cliente, cuenta, "2026-02-03", "500.00", "ingreso")
+    _tx(cliente, cuenta, "2026-03-02", "-9999.00", "gasto")  # mes en curso: fuera
+    ev = cliente.get(f"{A}/graficos/evolucion", params=params).json()
+    assert ev["promedios"] == {"ingreso": "750.00", "gasto": "150.50", "balance": "599.50",
+                               "meses_incluidos": 2}  # enero sin datos no cuenta
+    # un mes con solo transferencias se ve en la serie, pero no diluye los promedios
+    _tx(cliente, cuenta, "2026-01-10", "-5000.00", "transferencia", "pago tarjeta")
+    ev = cliente.get(f"{A}/graficos/evolucion", params=params).json()
+    assert ev["promedios"]["meses_incluidos"] == 2 and ev["promedios"]["gasto"] == "150.50"
+    assert [m["tiene_datos"] for m in ev["meses"]] == [True, True, True, True]
+    solo_actual = cliente.get(f"{A}/graficos/evolucion",
+                              params={"desde": "2026-03", "hasta": "2026-03"}).json()
+    assert solo_actual["promedios"] is None
+
+
+@pytest.mark.parametrize("mes,dias,primera_dow", [
+    ("2026-02", 28, 6), ("2028-02", 29, 1), ("2026-03", 31, 6), ("2026-06", 30, 0)])
+def test_calendario_estructura_de_semanas(cliente, mes, dias, primera_dow):
+    c = _cal(cliente, mes)
+    assert len(c["dias"]) == dias and c["maximo"] == "0.00" and c["mes"] == mes
+    assert [d["fecha"] for d in c["dias"]] == [f"{mes}-{i:02d}" for i in range(1, dias + 1)]
+    for i, d in enumerate(c["dias"]):
+        esperado = date.fromisoformat(d["fecha"])
+        assert d["dia_semana"] == esperado.weekday()
+        assert d["semana"] == (i + primera_dow) // 7 + 1
+        assert (d["gasto"], d["movimientos"], d["nivel"]) == ("0.00", 0, 0)
+    assert c["dias"][0]["dia_semana"] == date.fromisoformat(f"{mes}-01").weekday()
+    assert c["dias"][0]["semana"] == 1
+
+
+def test_calendario_gasto_neto_nivel_y_exclusiones(cliente, cuenta):
+    _tx(cliente, cuenta, "2026-03-02", "-100.00", "gasto")
+    _tx(cliente, cuenta, "2026-03-02", "-300.00", "gasto")  # día 2: 400,00
+    _tx(cliente, cuenta, "2026-03-03", "-100.00", "gasto")
+    _tx(cliente, cuenta, "2026-03-04", "-300.00", "gasto")
+    _tx(cliente, cuenta, "2026-03-05", "-1000.00", "gasto")
+    _tx(cliente, cuenta, "2026-03-05", "1000.00", "ingreso")  # ingreso no cuenta
+    _tx(cliente, cuenta, "2026-03-06", "-50.00", "transferencia")  # transferencia no cuenta
+    _tx(cliente, cuenta, "2026-03-07", "20.00", "gasto")  # reembolso neto
+    _tx(cliente, cuenta, "2026-03-09", "-8888.00", "gasto")
+    x = _tx(cliente, cuenta, "2026-03-09", "-1.00", "gasto")
+    cliente.delete(f"{A}/transacciones/{x['id']}")
+    _tx(cliente, cuenta, "2026-04-01", "-5000.00", "gasto")  # otro mes
+    c = _cal(cliente, "2026-03")
+    d = {x["fecha"]: x for x in c["dias"]}
+    assert c["maximo"] == "8888.00"
+    assert (d["2026-03-02"]["gasto"], d["2026-03-02"]["movimientos"]) == ("400.00", 2)
+    assert d["2026-03-02"]["nivel"] == 1 and d["2026-03-03"]["nivel"] == 1  # ceil(4*100/8888)
+    assert d["2026-03-05"]["nivel"] == 1 and d["2026-03-09"]["nivel"] == 4
+    assert d["2026-03-06"]["gasto"] == "0.00" and d["2026-03-06"]["nivel"] == 0
+    assert (d["2026-03-07"]["gasto"], d["2026-03-07"]["nivel"]) == ("-20.00", 0)
+    assert d["2026-03-09"]["gasto"] == "8888.00" and d["2026-03-09"]["movimientos"] == 1
+    assert "2026-04-01" not in d and "2026-02-28" not in d
+    # niveles y semana contra el cálculo independiente en Decimal
+    for x in c["dias"]:
+        g = Decimal(x["gasto"])
+        esperado = 0 if g <= 0 else math.ceil(4 * g / Decimal(c["maximo"]))
+        assert x["nivel"] == int(esperado), x
+        assert x["semana"] == (date.fromisoformat(x["fecha"]).day + date(2026, 3, 1).weekday() - 1) // 7 + 1
+
+
+def test_calendario_solo_reembolsos_maximo_cero(cliente, cuenta):
+    _tx(cliente, cuenta, "2026-03-07", "20.00", "gasto")
+    c = _cal(cliente, "2026-03")
+    assert c["maximo"] == "0.00" and all(x["nivel"] == 0 for x in c["dias"])
+
+
+def test_calendario_parametros_y_aislamiento(cliente, cliente_b, cuenta):
+    _tx(cliente, cuenta, "2026-03-02", "-100.00", "gasto")
+    assert cliente_b.get(f"{A}/graficos/calendario", params={"mes": "2026-03"}).json()["maximo"] == "0.00"
+    for mes in ("2026-13", "marzo", "0001-01", "9999-12"):
+        r = cliente.get(f"{A}/graficos/calendario", params={"mes": mes})
+        assert r.status_code == 422 and r.headers["content-type"].startswith("application/problem+json")
+    assert cliente.get(f"{A}/graficos/calendario").json()["mes"] == servicio.mes_actual().strftime("%Y-%m")
+    assert cliente.get(f"{A}/graficos/calendario", params={"mes": "2026-03"}).headers["cache-control"] == "no-store"
+
+
+def test_nuevos_datos_aislados_por_usuario(cliente, cliente_b, cuenta):
+    cats = _categorias(cliente)
+    _tx(cliente, cuenta, "2026-03-02", "-100.00", "gasto", categoria=cats["Salud"]["id"])
+    cliente.put(f"{A}/presupuestos/{cats['Salud']['id']}/2026-03", json={"importe": "50.00"})
+    d = _dash(cliente_b, "2026-03")
+    assert d["presupuesto_total"] is None and d["distribucion"] == {"partes": [], "excluidas": 0}
+    assert d["clasificacion"]["clasificables"] == 0
+    ev = cliente_b.get(f"{A}/graficos/evolucion", params={"desde": "2026-03", "hasta": "2026-03"}).json()
+    assert ev["promedios"] is None
