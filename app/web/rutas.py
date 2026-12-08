@@ -7,8 +7,6 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 RAIZ = Path(__file__).resolve().parent
-ESTATICOS = RAIZ / "estaticos"
-estaticos = StaticFiles(directory=ESTATICOS)
 
 router = APIRouter(include_in_schema=False)
 

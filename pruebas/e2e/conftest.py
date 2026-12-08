@@ -24,7 +24,7 @@ def exigir_compilado() -> None:
     if not rutas.interfaz_disponible():
         pytest.fail(
             f"Falta el compilado de la interfaz ({rutas.DIST}). Ejecute `npm ci && npm run build` "
-            "en interfaz/ antes de las pruebas de /nueva.", pytrace=False)
+            "en interfaz/ antes de las pruebas de navegador.", pytrace=False)
 
 
 @pytest.fixture
