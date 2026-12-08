@@ -4,16 +4,16 @@ Base: [requisitos](requisitos.md). Decisión: [ADR 0001](adr/0001-arquitectura-m
 
 ## 1. Stack
 
-Un monolito modular en Python y una base de datos, en dos contenedores. Un solo lenguaje de servidor y sin paso de compilación del frontend.
+Un monolito modular en Python y una base de datos, en dos contenedores. Un solo lenguaje de servidor. La interfaz React se compila con Vite solo al construir; Node no entra en la imagen final (ADR 0002).
 
 | Capa | Elección |
 |---|---|
 | API y web | Python 3.14, FastAPI, Pydantic, Uvicorn |
-| Interfaz | Jinja2 para la página base; JavaScript (módulos ES) y Chart.js servidos localmente, sin CDN ni npm. Consume la API JSON |
+| Interfaz | React 19, TypeScript 6, Vite 8, Tailwind 4, react-router, motion, lucide-react. Compilado en `interfaz/dist` y servido por FastAPI; consume la API JSON |
 | Datos | PostgreSQL 17, SQLAlchemy 2 (síncrono), psycopg 3, Alembic |
 | IA | SDK oficial `anthropic`, modelo `claude-haiku-5-5`, tras la interfaz `ProveedorIA` |
 | Ejecución | Docker Compose: `app` y `db`. Sin colas, Redis ni workers |
-| Pruebas | pytest, PostgreSQL efímero, Playwright para Python |
+| Pruebas | pytest, PostgreSQL efímero, Playwright para Python; vitest y Playwright (E2E) para la interfaz |
 
 Versiones exactas se fijan en el lockfile al implementar. Las llamadas de IA usan endpoints síncronos (`def`), que FastAPI ejecuta en su pool de hilos.
 
@@ -22,6 +22,8 @@ Versiones exactas se fijan en el lockfile al implementar. Las llamadas de IA usa
 ```mermaid
 flowchart LR
   N[Navegador] -->|127.0.0.1:8000| W[Web y API FastAPI]
+  W -->|sirve interfaz/dist| F[Interfaz React]
+  F -->|API JSON| W
   W --> I[Importación CSV]
   W --> M[Movimientos y presupuestos]
   W --> C[Clasificación]
@@ -119,8 +121,9 @@ Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` c
 | `GET, PUT /ajustes/privacidad` | `palabras_ocultar` (máx. 100, 2–60 caracteres): no salen a la IA; se borran de los textos y excluyen categorías |
 | `POST /transacciones/{id}/sugerencia/aceptar` | Convierte la sugerencia en corrección manual |
 | `GET /presupuestos?mes=`; `PUT /presupuestos/{categoria_id}/{mes}` | Leer, crear o reemplazar |
-| `GET /dashboard?mes=` | Totales, categorías, presupuesto y comparación |
-| `GET /graficos/evolucion?desde=&hasta=`; `GET /graficos/real-vs-previsto?desde=&hasta=` | Series mensuales. `desde` y `hasta` son opcionales (por defecto, 12 meses hasta el actual); máximo 36 meses. Real frente a previsto muestra solo gasto real (`previsto_estado` `no_disponible` hasta t6) y no compara con presupuesto |
+| `GET /dashboard?mes=` | Totales, categorías, presupuesto, comparación y reparto por categoría (`distribucion`) |
+| `GET /graficos/evolucion?desde=&hasta=`; `GET /graficos/real-vs-previsto?desde=&hasta=` | Series mensuales. `desde` y `hasta` son opcionales (por defecto, 12 meses hasta el actual); máximo 36 meses. Evolución incluye `promedios` (nulos si ningún mes cumple; un mes con solo transferencias no cuenta). Real frente a previsto muestra solo gasto real (`previsto_estado` `no_disponible` hasta t6) y no compara con presupuesto |
+| `GET /graficos/calendario?mes=` | Mes en cuadrícula: por día, gasto neto, número de movimientos y nivel (0–4) |
 | `GET /resumenes/{mes}`; `POST /resumenes/{mes}/generar` | Leer, generar |
 | `GET /consejos?mes=`; `POST /consejos/{mes}/generar`; `PATCH /consejos/{id}` | Leer, generar, descartar |
 | `GET /predicciones/{mes}`; `POST /predicciones/{mes}/generar` | Leer, generar; solo el mes siguiente |
@@ -263,7 +266,8 @@ Estimación de uso: 25 lotes de clasificación (2 000 tokens de entrada y 1 500 
 
 ## 10. Seguridad local
 
-- Cabeceras de caché: la API responde `no-store`; `/static` responde `no-cache` (revalida).
+- Cabeceras de caché: la API responde `no-store`; `/static` responde `no-cache` (revalida). Las rutas de la interfaz responden `no-cache` (`index.html` se lee en cada petición); los archivos de `/static/app/assets/` llevan hash y son inmutables.
+- Interfaz: las páginas (`/`, `/movimientos`, `/presupuestos`, `/importar`, `/cuentas`, `/categorias`, `/reglas`, `/clasificacion`, `/ajustes`) sirven el mismo `index.html`; `/nueva/*` redirige con 308 y `/privacidad` a `/ajustes`. Sin `interfaz/dist`, responden 503 con un mensaje claro.
 - `app` publica `127.0.0.1:8000:8000`; `db` no publica puertos. Red `datos` interna (app, db) y red `salida` solo para app. Dentro del contenedor, Uvicorn escucha en `0.0.0.0`; el límite es la publicación.
 - Sin inicio de sesión en el MVP: se confía en la sesión del sistema operativo. `obtener_usuario_actual` devuelve el usuario local y es el único punto a sustituir. El `usuario_id` nunca viene del cliente. No exponer por túnel ni proxy.
 - Contra sitios maliciosos y DNS rebinding: `TrustedHost` (`localhost`, `127.0.0.1`), `Origin` exacto y cabecera `X-App-Request: 1` en toda escritura, CORS deshabilitado.
@@ -283,7 +287,9 @@ app/
     cuentas/ categorias/ movimientos/ presupuestos/ importacion/
     clasificacion/ tablero/ resumenes/ consejos/ prediccion/
     ia/            # proveedor, saneador, caché, tope, validador, prompts
-  web/             # plantillas/, estaticos/js, estaticos/css, vendor/
+  web/
+    rutas.py       # sirve interfaz/dist en las URL de la aplicación
+interfaz/          # React + TypeScript + Vite (src/, scripts/, pruebas); dist/ al construir
 migraciones/
 pruebas/
   unitarias/ integracion/ api/ e2e/ datos/   # solo datos sintéticos
@@ -297,6 +303,7 @@ docs/
 - **API**: contratos, errores, límites, `Host`/`Origin`, aislamiento con dos usuarios de prueba.
 - **IA falsa**: éxito, caché, JSON inválido, rechazo, corte, 429, tiempo límite, tope. Ninguna prueba automática llama al proveedor. Evaluación real manual, con datos sintéticos y presupuesto explícito.
 - **E2E**: crear perfil, importar, reimportar sin duplicar, corregir categoría, dashboard, resumen sin IA, predicción.
+- **Interfaz (`interfaz/`)**: `npm run check` ejecuta lint, tipos, vitest, contraste de 8 combinaciones tema×paleta, tipos OpenAPI y compilado. E2E en `pruebas/e2e` con axe, CSP, 360 px y teclado; requiere `interfaz/dist`.
 - **Invariantes**: totales SQL = suma independiente en `Decimal`; cada cifra renderizada = `datos`; ningún dato prohibido llega al proveedor falso.
 
 ## 13. Plan de construcción
