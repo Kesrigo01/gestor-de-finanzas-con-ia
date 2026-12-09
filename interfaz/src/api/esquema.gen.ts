@@ -453,6 +453,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/predicciones/{mes}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer
+         * @description Lo guardado (`sin_generar` si no hay) y su estado. Un mes que ya empezó queda congelado.
+         */
+        get: operations["leer_api_v1_predicciones__mes__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/predicciones/{mes}/generar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generar
+         * @description Calcula y guarda la predicción; solo el mes siguiente al actual. No usa IA.
+         */
+        post: operations["generar_api_v1_predicciones__mes__generar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/presupuestos": {
         parameters: {
             query?: never;
@@ -661,6 +701,18 @@ export interface components {
              * @default true
              */
             recordar: boolean;
+        };
+        /** Advertencia */
+        Advertencia: {
+            /**
+             * Codigo
+             * @enum {string}
+             */
+            codigo: "sin_historia" | "historia_insuficiente" | "meses_sin_datos" | "ultimo_mes_incompleto";
+            /** Mensaje */
+            mensaje: string;
+            /** Meses */
+            meses?: string[] | null;
         };
         /** Body_crear_api_v1_importaciones_post */
         Body_crear_api_v1_importaciones_post: {
@@ -1146,6 +1198,23 @@ export interface components {
              */
             modo: "debito_credito";
         };
+        /** DetallePrediccion */
+        DetallePrediccion: {
+            /** Alfa */
+            alfa?: string | null;
+            /**
+             * N Errores
+             * @default 0
+             */
+            n_errores: number;
+            /**
+             * Recurrentes
+             * @default []
+             */
+            recurrentes: components["schemas"]["Recurrente"][];
+            /** Resto */
+            resto?: string | null;
+        };
         /** DiaCalendario */
         DiaCalendario: {
             /** Dia Semana */
@@ -1314,6 +1383,38 @@ export interface components {
             enviar_ia?: boolean | null;
             /** Tipo */
             tipo?: ("gasto" | "ingreso" | "transferencia") | null;
+        };
+        /** FilaPrediccion */
+        FilaPrediccion: {
+            /** Advertencias */
+            advertencias: components["schemas"]["Advertencia"][];
+            /**
+             * Ambito
+             * @enum {string}
+             */
+            ambito: "total" | "categoria" | "sin_categoria";
+            /** Categoria Id */
+            categoria_id: string | null;
+            /** Categoria Nombre */
+            categoria_nombre: string | null;
+            detalle: components["schemas"]["DetallePrediccion"];
+            /** Mae Base */
+            mae_base: string | null;
+            /** Mae Modelo */
+            mae_modelo: string | null;
+            /** Maximo */
+            maximo: string | null;
+            /** Meses Historia */
+            meses_historia: number;
+            /**
+             * Metodo
+             * @enum {string}
+             */
+            metodo: "sin_datos" | "promedio_simple" | "recurrentes_promedio" | "suavizado_exponencial" | "suma_categorias";
+            /** Minimo */
+            minimo: string | null;
+            /** Valor */
+            valor: string | null;
         };
         /** GenerarIn */
         GenerarIn: {
@@ -1536,6 +1637,29 @@ export interface components {
         PerfilPut: {
             configuracion: components["schemas"]["ConfigCsv"];
         };
+        /** PrediccionOut */
+        PrediccionOut: {
+            /** Categorias */
+            categorias: components["schemas"]["FilaPrediccion"][];
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "sin_generar" | "vigente" | "desactualizado" | "congelado";
+            /** Generable */
+            generable: boolean;
+            /** Generada En */
+            generada_en: string | null;
+            /** Mes */
+            mes: string;
+            /**
+             * Moneda
+             * @default COP
+             * @constant
+             */
+            moneda: "COP";
+            total: components["schemas"]["FilaPrediccion"] | null;
+        };
         /** PresupuestoIn */
         PresupuestoIn: {
             /** Importe */
@@ -1644,8 +1768,17 @@ export interface components {
         PuntoRealPrevisto: {
             /** Mes */
             mes: string;
+            /**
+             * Parcial
+             * @default false
+             */
+            parcial: boolean;
             /** Previsto */
             previsto?: string | null;
+            /** Previsto Maximo */
+            previsto_maximo?: string | null;
+            /** Previsto Minimo */
+            previsto_minimo?: string | null;
             /** Real */
             real: string | null;
             /** Tiene Datos */
@@ -1668,9 +1801,16 @@ export interface components {
             /**
              * Previsto Estado
              * @default no_disponible
-             * @constant
+             * @enum {string}
              */
-            previsto_estado: "no_disponible";
+            previsto_estado: "disponible" | "no_disponible";
+        };
+        /** Recurrente */
+        Recurrente: {
+            /** Comercio */
+            comercio: string;
+            /** Valor */
+            valor: string;
         };
         /** ReglaIn */
         ReglaIn: {
@@ -2890,6 +3030,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PerfilOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leer_api_v1_predicciones__mes__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrediccionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generar_api_v1_predicciones__mes__generar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrediccionOut"];
                 };
             };
             /** @description Validation Error */

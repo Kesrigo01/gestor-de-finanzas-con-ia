@@ -1,6 +1,6 @@
 # Gestor de finanzas con IA (MVP: t2 a t8)
 
-Especificación: `docs/arquitectura.md`. Diseño de la interfaz: `docs/diseno-visual.md`; decisión: `docs/adr/0002-interfaz-react.md`. Sin resúmenes, consejos ni previsión todavía: esas tarjetas muestran «Sin datos».
+Especificación: `docs/arquitectura.md`. Diseño de la interfaz: `docs/diseno-visual.md`; decisión: `docs/adr/0002-interfaz-react.md`. La previsión del gasto del mes siguiente se genera desde el Resumen (sin IA).
 
 ## Stack
 - Servidor: Python 3.14, FastAPI, SQLAlchemy 2, PostgreSQL 17, Docker Compose.

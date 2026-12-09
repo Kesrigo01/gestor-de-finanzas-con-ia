@@ -29,7 +29,7 @@ def test_migracion_desde_cero_crea_esquema_completo_y_es_repetible(servidor_pg):
         assert c.execute(text("SELECT count(*) FROM usuarios")).scalar() == 1
         n = c.execute(text("SELECT count(*) FROM categorias")).scalar()
         assert n == 12
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
     motor.dispose()
 
 

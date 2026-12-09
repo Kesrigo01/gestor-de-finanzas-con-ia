@@ -22,6 +22,7 @@ from app.modulos.ia.servicio import ServicioIA
 from app.modulos.importacion import servicio as servicio_importacion
 from app.modulos.importacion.rutas import importaciones, perfiles
 from app.modulos.movimientos.rutas import router as transacciones
+from app.modulos.prediccion.rutas import router as predicciones
 from app.modulos.presupuestos.rutas import router as presupuestos
 from app.modulos.resumenes.rutas import router as resumenes
 from app.modulos.tablero.rutas import router as tablero
@@ -84,7 +85,7 @@ def crear_app(config: Config | None = None, proveedor_ia: ProveedorIA | None = N
 
     api = APIRouter(prefix="/api/v1")
     for r in (salud, cuentas, categorias, transacciones, presupuestos, perfiles, importaciones, tablero,
-              reglas, clasificacion, ajustes, ia_rutas, resumenes, consejos):
+              reglas, clasificacion, ajustes, ia_rutas, resumenes, consejos, predicciones):
         api.include_router(r)
     app.include_router(api)
     app.include_router(web.router)

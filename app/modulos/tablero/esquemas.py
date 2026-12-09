@@ -128,14 +128,17 @@ class PuntoRealPrevisto(Esquema):
     mes: str
     tiene_datos: bool
     real: Dinero | None
-    previsto: Dinero | None = None  # t6
+    parcial: bool = False  # el mes en curso: el real es parcial
+    previsto: Dinero | None = None  # total previsto congelado del mes
+    previsto_minimo: Dinero | None = None
+    previsto_maximo: Dinero | None = None
 
 
 class RealPrevistoOut(Esquema):
     desde: str
     hasta: str
     moneda: Literal["COP"] = "COP"
-    previsto_estado: Literal["no_disponible"] = "no_disponible"
+    previsto_estado: Literal["disponible", "no_disponible"] = "no_disponible"
     meses: list[PuntoRealPrevisto]
 
 

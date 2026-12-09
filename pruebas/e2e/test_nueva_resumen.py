@@ -244,9 +244,10 @@ def test_presupuesto_por_categoria_tabla_de_categorias_y_huecos(compilado, pagin
         expect(fila).to_contain_text(cop(c["gasto"]))
         expect(fila).to_contain_text(cop(c["anterior"]))
     expect(tabla).to_contain_text("Sin categoría")
-    # huecos de t6: «Aún no disponible», sin datos de muestra; resumen y consejos (t5) ya tienen contenido real
-    for titulo in ("Real frente a previsto", "Gasto previsto del próximo mes"):
-        expect(p.get_by_role("region", name=titulo).get_by_text("Aún no disponible").first).to_be_visible()
+    # real frente a previsto: sin previsión guardada; la del mes siguiente (abril, ya pasado) no se generó
+    expect(p.get_by_role("region", name="Real frente a previsto").get_by_text("Aún no disponible").first).to_be_visible()
+    expect(p.get_by_role("region", name="Gasto previsto del próximo mes")
+           .get_by_text("No se generó una previsión para este mes.")).to_be_visible()
     rvp = p.get_by_role("table", name="Gasto real; previsto aún no disponible")
     expect(rvp).to_contain_text(cop(d["gasto"]))
 

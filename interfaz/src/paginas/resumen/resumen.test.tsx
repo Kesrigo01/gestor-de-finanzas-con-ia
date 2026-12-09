@@ -36,8 +36,9 @@ describe('Resumen', () => {
     expect(llamadas.find((l) => l.ruta === '/graficos/evolucion')?.params.get('desde')).toBe('2025-04');
     expect(llamadas.every((l) => l.metodo === 'GET')).toBe(true);
     expect(await screen.findByText('Mostrando marzo de 2026.')).toBeInTheDocument();
-    // huecos de t6 (y aún sin textos de t5)
-    expect(screen.getAllByText('Aún no disponible').length).toBeGreaterThanOrEqual(2);
+    // real frente a previsto sin meses con previsión; la previsión del mes siguiente aún sin generar
+    expect(screen.getAllByText('Aún no disponible').length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText('Aún no se generó la previsión de este mes. Se calcula con sus movimientos, sin usar IA.')).toBeInTheDocument();
   });
 
   it('un mes que no es válido no llega a la API: se usa el mes en curso', async () => {

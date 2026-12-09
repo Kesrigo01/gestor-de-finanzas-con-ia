@@ -1,4 +1,4 @@
-"""Modelos ORM de las tablas usadas hasta t5. El esquema real lo define la migración."""
+"""Modelos ORM de las tablas usadas hasta t6. El esquema real lo define la migración."""
 
 import uuid
 from datetime import date, datetime
@@ -212,3 +212,20 @@ class Consejo(_Propio, Base):
     origen: Mapped[str] = mapped_column(String(10))
     estado: Mapped[str] = mapped_column(String(12), default="activo")
     respuesta_ia_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+
+
+class Prediccion(_Propio, Base):
+    __tablename__ = "predicciones"
+    mes: Mapped[date] = mapped_column(Date)
+    ambito: Mapped[str] = mapped_column(String(15))  # total, categoria o sin_categoria
+    categoria_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    metodo: Mapped[str] = mapped_column(String(30))
+    valor: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    minimo: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    maximo: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    meses_historia: Mapped[int] = mapped_column(Integer)
+    advertencias: Mapped[list] = mapped_column(JSONB, default=list)
+    mae_modelo: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    mae_base: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    datos_hash: Mapped[str] = mapped_column(String(64))
+    detalle: Mapped[dict] = mapped_column(JSONB, default=dict)
