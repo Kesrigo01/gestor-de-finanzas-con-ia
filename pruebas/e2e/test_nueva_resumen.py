@@ -20,7 +20,7 @@ from pruebas.e2e.conftest import Vigilante
 
 NB = " "
 MES = "2026-03"
-URL = "/nueva"
+URL = ""
 
 
 @pytest.fixture(autouse=True)

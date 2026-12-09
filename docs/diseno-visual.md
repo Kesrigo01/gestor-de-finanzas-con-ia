@@ -210,38 +210,38 @@ Las pruebas de Python que no necesitan interfaz siguen sin Node. E2E exige un co
 
 ## 8. Plan
 
-Cada paso termina con sus pruebas verdes. «Ahora» = no toca `app/` ni `pruebas/` y puede ir antes de terminar t4.
+Cada paso termina con sus pruebas verdes. Estado: todos los pasos 0–14 están hechos (t8 entregada).
 
-| Paso | Qué y archivos | Terminado cuando | Ahora |
+| Paso | Qué y archivos | Terminado cuando | Estado |
 |---|---|---|---|
-| 0 | Licencia de Corbel y versiones: `interfaz/LICENCIAS.md` | El usuario confirma la licencia en la fuente; versiones e inventario verificados | Sí |
-| 1 | Andamio: `interfaz/` (manifiestos, lockfile, Vite, TS, Tailwind, `components.json`, ESLint, vitest) | `npm ci` sin scripts, tipos, pruebas y compilado en máquina limpia | Sí |
-| 2 | Tokens, fuentes, tema y paletas: `src/estilos`, `public/tema.js`, `lib/preferencias` | 8 combinaciones con contraste medido; sin estilos en línea en el HTML | Sí, tras 1 |
-| 3 | Primitivas: `components/ui` | Teclado, foco y movimiento reducido probados | Sí, tras 2 |
-| 4 | Cliente base: `api/cliente`, `errores`, `lib/recurso`, `formato` | Pruebas con respuestas simuladas; tipos aún provisionales | Sí, tras 1 |
-| 5 | Gráficos con propiedades: `components/graficos` | Vacío, ceros, negativos y accesibilidad | Sí, tras 2 |
-| 6 | Marco y rutas: `components/marco`, `rutas.tsx` | 360 px, atrás y 404 | Sí, tras 3 |
+| 0 | Licencia de Corbel y versiones: `interfaz/LICENCIAS.md` | El usuario confirma la licencia en la fuente; versiones e inventario verificados | Hecho |
+| 1 | Andamio: `interfaz/` (manifiestos, lockfile, Vite, TS, Tailwind, `components.json`, ESLint, vitest) | `npm ci` sin scripts, tipos, pruebas y compilado en máquina limpia | Hecho |
+| 2 | Tokens, fuentes, tema y paletas: `src/estilos`, `public/tema.js`, `lib/preferencias` | 8 combinaciones con contraste medido; sin estilos en línea en el HTML | Hecho |
+| 3 | Primitivas: `components/ui` | Teclado, foco y movimiento reducido probados | Hecho |
+| 4 | Cliente base: `api/cliente`, `errores`, `lib/recurso`, `formato` | Pruebas con respuestas simuladas; tipos aún provisionales | Hecho |
+| 5 | Gráficos con propiedades: `components/graficos` | Vacío, ceros, negativos y accesibilidad | Hecho |
+| 6 | Marco y rutas: `components/marco`, `rutas.tsx` | 360 px, atrás y 404 | Hecho |
 | — | **Punto de espera: t4 integrada y en commit** | | |
-| 7 | Servir compilado: `app/web/rutas.py`, `app/main.py`, `Dockerfile`, `.dockerignore`, `pruebas/api/test_web.py`, `pruebas/e2e/conftest.py` | `/nueva` en contenedor, CSP verde, `/` sin cambios | No |
-| 8 | Datos del servidor: `app/modulos/tablero/*`, `pruebas/api/test_tablero.py` | Cálculos de §2 probados | No; independiente de 7 |
-| 9 | Tipos: script de exportación, `api/esquema.gen.ts` | Sin diferencias con t4 y paso 8 | No, tras 8 |
-| 10a | Dashboard: `paginas/dashboard` | Paridad t3 y cifras exactas | No, tras 5–9 |
-| 10b | Cuentas, categorías y presupuestos | Paridad | No, tras 6, 7, 9; paralelo |
-| 10c | Movimientos y hoja | Paridad t3/t4 | No, ídem |
-| 10d | Importación | Paridad de todos los casos | No, ídem |
-| 10e | Reglas, clasificación y ajustes | Paridad t4, incluida previa exacta | No, ídem |
-| 11 | E2E comunes, axe, CSP, 360 px y tamaños: `pruebas/e2e`, `interfaz/pruebas` | Todos los casos pasan en ambas interfaces (salvo lo nuevo, solo React) | No, tras 10 |
-| 12 | Cambio de rutas: `app/web/rutas.py` | React en las URL actuales; revisión del usuario y de seguridad | No |
-| 13 | Retiro en commit aparte: `app/web/plantillas`, `estaticos/{js,css,vendor}`, dependencia Jinja2 si nadie más la usa, pruebas antiguas | Suite completa verde; ningún caso perdido | No, tras aprobar 12 |
-| 14 | `docs/arquitectura.md`, README y CHANGELOG | Descripción coincide con lo entregado | No |
+| 7 | Servir compilado: `app/web/rutas.py`, `app/main.py`, `Dockerfile`, `.dockerignore`, `pruebas/api/test_web.py`, `pruebas/e2e/conftest.py` | `/nueva` en contenedor, CSP verde, `/` sin cambios | Hecho |
+| 8 | Datos del servidor: `app/modulos/tablero/*`, `pruebas/api/test_tablero.py` | Cálculos de §2 probados | Hecho |
+| 9 | Tipos: script de exportación, `api/esquema.gen.ts` | Sin diferencias con t4 y paso 8 | Hecho |
+| 10a | Dashboard: `paginas/dashboard` | Paridad t3 y cifras exactas | Hecho |
+| 10b | Cuentas, categorías y presupuestos | Paridad | Hecho |
+| 10c | Movimientos y hoja | Paridad t3/t4 | Hecho |
+| 10d | Importación | Paridad de todos los casos | Hecho |
+| 10e | Reglas, clasificación y ajustes | Paridad t4, incluida previa exacta | Hecho |
+| 11 | E2E comunes, axe, CSP, 360 px y tamaños: `pruebas/e2e`, `interfaz/pruebas` | Todos los casos pasan en ambas interfaces (salvo lo nuevo, solo React) | Hecho |
+| 12 | Cambio de rutas: `app/web/rutas.py` | React en las URL actuales; revisión del usuario y de seguridad | Hecho |
+| 13 | Retiro en commit aparte: `app/web/plantillas`, `estaticos/{js,css,vendor}`, dependencia Jinja2 si nadie más la usa, pruebas antiguas | Suite completa verde; ningún caso perdido | Hecho |
+| 14 | `docs/arquitectura.md`, README y CHANGELOG | Descripción coincide con lo entregado | Hecho |
 
 Paralelo antes de t4: 0 y 1; luego 2 y 4; luego 3 y 5; luego 6. El paso 0 no impide 1 ni 4, pero **nada derivado de Corbel (2, 3, 5 y 6) se incorpora al repositorio sin licencia confirmada**. t5 y t6 añaden su interfaz solo en React, idealmente tras 12.
 
 Lista de paridad antes de 12: filas de §3 aprobadas, casos E2E actuales trazados uno a uno, sin violaciones CSP, sin errores de consola, 360 px, teclado y ninguna cifra calculada en cliente.
 
-## 9. Dudas abiertas
+## 9. Dudas resueltas
 
-1. Licencia de Corbel: confirmar en la fuente.
-2. Presupuesto 0: la interfaz actual dice «sin tope», pero el servidor marca `excedido` con cualquier gasto. Se propone que 0 sea «sin tope»: exige cambiar `excedido` y excluirlo del medidor.
-3. Urbanist local o fuente del sistema. Propuesta: Urbanist, si la licencia y el tamaño cumplen.
-4. El medidor como «Presupuesto usado»: alternativa, eliminarlo.
+1. Licencia de Corbel: MIT, confirmada en la fuente por el usuario el 2026-12-08 (`interfaz/LICENCIAS.md`).
+2. Presupuesto 0 = «sin tope»: el servidor no marca `excedido` (`app/modulos/tablero/servicio.py`) y `porcentaje_usado` es nulo; el medidor solo toma categorías con presupuesto > 0.
+3. Fuente: la del sistema (pila `system-ui` en `interfaz/src/estilos/corbel.css`); no se incluye Urbanist.
+4. El medidor se mantiene como «Presupuesto usado» (solo categorías con tope; no es una nota financiera).

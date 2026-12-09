@@ -1,6 +1,6 @@
 # ADR 0002: Interfaz en React a partir de Corbel
 
-- Estado: aceptada por decisión del usuario; implementación condicionada a la comprobación de licencia.
+- Estado: Aceptada. Licencia de Corbel confirmada (MIT) el 2026-12-08; implementada en t8.
 - Fecha: 2026-12-03
 - Detalle: [diseño visual](../diseno-visual.md). Antecedente: [ADR 0001](0001-arquitectura-mvp.md).
 

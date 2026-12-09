@@ -1,6 +1,11 @@
-# Gestor de finanzas con IA (t2: API e importación CSV; t3: dashboard y gráficos)
+# Gestor de finanzas con IA (MVP: t2 a t8)
 
-Especificación: `docs/arquitectura.md`. Sin clasificación, IA, resúmenes, consejos ni previsión todavía: esas tarjetas muestran «Sin datos».
+Especificación: `docs/arquitectura.md`. Diseño de la interfaz: `docs/diseno-visual.md`; decisión: `docs/adr/0002-interfaz-react.md`. Sin resúmenes, consejos ni previsión todavía: esas tarjetas muestran «Sin datos».
+
+## Stack
+- Servidor: Python 3.14, FastAPI, SQLAlchemy 2, PostgreSQL 17, Docker Compose.
+- Interfaz (`interfaz/`): React 19, TypeScript 6, Vite 8, Tailwind 4, react-router, motion y lucide-react. Derivada del componente Corbel (21st.dev, Code and Chill, MIT; avisos en `interfaz/LICENCIAS.md`).
+- La interfaz se compila a `interfaz/dist`; FastAPI la sirve. No usa CDN.
 
 ## Arrancar
 ```bash
@@ -11,9 +16,24 @@ docker compose down                      # detener (los datos quedan en el volum
 ```
 Las escrituras exigen `Origin: http://localhost:8000` (o `127.0.0.1:8000`) y `X-App-Request: 1`; `Host` debe ser `localhost` o `127.0.0.1`. `ENTORNO=desarrollo` habilita `/docs`.
 
-## Abrir el dashboard
-Con la aplicación en marcha, abra <http://localhost:8000/> (también `127.0.0.1:8000`). Pantallas: resumen del mes (`/`), movimientos, cuentas, categorías, presupuestos e importación (`/importar`). Flujo recomendado: crear una cuenta, importar un CSV con el asistente (crea el perfil a partir de su archivo; no hay perfiles predefinidos) y volver al resumen.
-La interfaz es Jinja2 + JavaScript nativo (módulos ES) y Chart.js 4.6.2 servido localmente desde `app/web/estaticos/vendor/` (versión, origen y SHA-256 en `VERSIONES.md`). No usa CDN ni npm.
+## Despliegue
+- `docker compose up -d --build` construye la interfaz en una etapa Node (`node:26.14.0-slim`, digest fijado). La imagen final no contiene Node ni `node_modules`, y corre como usuario 10001 con sistema de archivos de solo lectura.
+- Sin compilado, la API arranca igual, pero las páginas responden 503 con un mensaje claro.
+
+## Abrir la aplicación
+Abra <http://localhost:8000/> (también `127.0.0.1:8000`). Pantallas: resumen del mes (`/`), `/movimientos`, `/presupuestos`, `/importar`, `/cuentas`, `/categorias`, `/reglas`, `/clasificacion` y `/ajustes` (incluye la privacidad). `/nueva/*` redirige a la ruta equivalente (308) y `/privacidad` a `/ajustes`.
+Flujo recomendado: crear una cuenta, importar un CSV con el asistente (crea el perfil a partir de su archivo; no hay perfiles predefinidos) y volver al resumen.
+
+## Desarrollar la interfaz
+Requiere Node 22.22.2 o posterior.
+```bash
+cd interfaz
+npm ci
+npm run build        # tsc + vite build → interfaz/dist (lo que sirve la app)
+npm run dev          # Vite con recarga, en /static/app/; sin proxy a la API
+npm run muestra      # compila una muestra con datos ficticios en dist-muestra/
+```
+Para ver datos reales, compile con `npm run build` y arranque la aplicación; `npm run dev` no conecta con la API.
 
 ## Probar
 Requiere `uv` y Docker (la suite levanta y elimina un PostgreSQL 17 efímero; la primera vez descarga `postgres:17-alpine`).
@@ -23,8 +43,14 @@ uv run ruff check .
 uv run pytest
 ```
 
+### Interfaz
+```bash
+cd interfaz
+npm run check        # lint, tipos, vitest, contraste (8 combinaciones tema×paleta), tipos OpenAPI y compilado
+```
+
 ### Pruebas E2E (Playwright)
-Usan Chromium sin interfaz contra la app real y un PostgreSQL efímero (solo datos sintéticos). La primera vez descargue el navegador en su carpeta de usuario:
+Usan Chromium sin interfaz contra la app real y un PostgreSQL efímero (solo datos sintéticos). Exigen `interfaz/dist` compilado. Comprueban axe, CSP, 360 px y teclado. La primera vez descargue el navegador en su carpeta de usuario:
 ```bash
 uv run playwright install chromium
 uv run pytest pruebas/e2e                       # solo E2E

@@ -51,7 +51,7 @@ def _sin_desborde(p):
 
 
 def _ir(p, ruta="/movimientos"):
-    p.goto(f"{p.base}/nueva{ruta}")
+    p.goto(f"{p.base}{ruta}")
     expect(p.get_by_role("heading", level=1)).to_be_visible()
 
 
@@ -405,8 +405,8 @@ def test_recarga_directa_atras_y_adelante(pagina, api):
     p.reload()
     expect(_filas(p)).to_have_count(1)
     p.get_by_role("link", name="Importar CSV").first.click()
-    expect(p).to_have_url(f"{p.base}/nueva/importar")
+    expect(p).to_have_url(f"{p.base}/importar")
     p.go_back()
     expect(_filas(p)).to_have_count(1)
     p.go_forward()
-    expect(p).to_have_url(f"{p.base}/nueva/importar")
+    expect(p).to_have_url(f"{p.base}/importar")

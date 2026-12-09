@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router';
 import '@/estilos/globals.css';
 import { ProveedorToast } from '@/components/ui/toast';
 import { ProveedorMovimiento } from '@/lib/movimiento';
-import { Rutas, basenameDe } from './rutas';
+import { Rutas } from './rutas';
 
 const raiz = document.getElementById('raiz');
 if (!raiz) throw new Error('Falta el elemento #raiz');
@@ -13,7 +13,7 @@ createRoot(raiz).render(
   <StrictMode>
     <ProveedorMovimiento>
       <ProveedorToast>
-        <BrowserRouter basename={basenameDe(window.location.pathname)}>
+        <BrowserRouter>
           <Rutas />
         </BrowserRouter>
       </ProveedorToast>
