@@ -88,8 +88,8 @@ erDiagram
 | `perfiles_csv` | `nombre varchar(80)`, `version int`, `configuracion jsonb`, `activo bool` | `UNIQUE(usuario_id,nombre,version)`. Versiones inmutables: editar crea otra |
 | `importaciones` | `cuenta_id uuid`, `perfil_id uuid`, `archivo_sha256 char(64)`, `estado varchar(15)` (`previa`, `confirmada`, `descartada`), `total int`, `nuevas int`, `duplicadas int`, `errores int`, `expira_en timestamptz`, `confirmada_en timestamptz NULL` | Único parcial `(cuenta_id,archivo_sha256) WHERE estado='confirmada'`; índice `(estado,expira_en)` |
 | `importacion_filas` | `importacion_id uuid`, `numero int`, `fecha date NULL`, `importe numeric(18,2) NULL`, `tipo varchar(15) NULL`, `descripcion varchar(300) NULL`, `huella char(64) NULL`, `ocurrencia int NULL`, `estado varchar(20)` (`nueva`, `duplicada`, `posible_duplicada`, `error`), `accion varchar(15)` (`importar`, `omitir`, `vincular`; NULL = posible duplicada sin decidir), `transaccion_candidata_id uuid NULL`, `enviar_ia bool`, `error_codigo varchar(40) NULL` | `UNIQUE(importacion_id,numero)`; FK con `CASCADE`. Se borran al confirmar, descartar o vencer |
-| `resumenes` | `mes date`, `datos jsonb`, `datos_hash char(64)`, `plantilla text`, `texto text`, `origen varchar(10)` (`ia`, `plantilla`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes)` |
-| `consejos` | `mes date`, `regla varchar(40)`, `clave varchar(160)`, `evidencia jsonb`, `evidencia_hash char(64)`, `texto text`, `origen varchar(10)`, `estado varchar(12)` (`activo`, `descartado`, `obsoleto`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes,regla,clave)` |
+| `resumenes` | `mes date`, `datos jsonb`, `datos_hash char(64)`, `plantilla text`, `texto text`, `origen varchar(10)` (`ia`, `plantilla`), `respuesta_ia_id uuid NULL`, `ia_estado varchar(20) NULL` | `UNIQUE(usuario_id,mes)` |
+| `consejos` | `mes date`, `regla varchar(40)` (una de las cuatro reglas), `plantilla text`, `clave varchar(160)`, `evidencia jsonb`, `evidencia_hash char(64)`, `texto text`, `origen varchar(10)`, `estado varchar(12)` (`activo`, `descartado`, `obsoleto`), `respuesta_ia_id uuid NULL` | `UNIQUE(usuario_id,mes,regla,clave)` |
 | `predicciones` | `mes date`, `categoria_id uuid NULL` (nulo = total), `metodo varchar(30)`, `valor numeric(18,2) NULL`, `minimo numeric(18,2) NULL`, `maximo numeric(18,2) NULL`, `meses_historia int`, `advertencias jsonb`, `mae_modelo numeric(18,2) NULL`, `mae_base numeric(18,2) NULL`, `datos_hash char(64)` | `UNIQUE NULLS NOT DISTINCT(usuario_id,mes,categoria_id)` |
 | `respuestas_ia` | `proposito varchar(20)`, `clave char(64)`, `modelo varchar(60)`, `version_prompt varchar(20)`, `respuesta jsonb` (validada) | `UNIQUE(usuario_id,clave)`. No guarda el prompt |
 | `consumo_ia_mensual` (sin `id` ni `usuario_id`) | `mes date PK`, `reservado_usd numeric(12,8)`, `gastado_usd numeric(12,8)` | Ambos `>=0`. Tope global de la instalación; la fila serializa reservas |
@@ -124,8 +124,8 @@ Prefijo `/api/v1`. JSON salvo la carga CSV. Errores `application/problem+json` c
 | `GET /dashboard?mes=` | Totales, categorías, presupuesto, comparación y reparto por categoría (`distribucion`) |
 | `GET /graficos/evolucion?desde=&hasta=`; `GET /graficos/real-vs-previsto?desde=&hasta=` | Series mensuales. `desde` y `hasta` son opcionales (por defecto, 12 meses hasta el actual); máximo 36 meses. Evolución incluye `promedios` (nulos si ningún mes cumple; un mes con solo transferencias no cuenta). Real frente a previsto muestra solo gasto real (`previsto_estado` `no_disponible` hasta t6) y no compara con presupuesto |
 | `GET /graficos/calendario?mes=` | Mes en cuadrícula: por día, gasto neto, número de movimientos y nivel (0–4) |
-| `GET /resumenes/{mes}`; `POST /resumenes/{mes}/generar` | Leer, generar |
-| `GET /consejos?mes=`; `POST /consejos/{mes}/generar`; `PATCH /consejos/{id}` | Leer, generar, descartar |
+| `GET /resumenes/{mes}`; `POST /resumenes/{mes}/previa`; `POST /resumenes/{mes}/generar` | Leer (`sin_generar`, `vigente` o `desactualizado`; nunca llama a la IA); previa con la entrada exacta y su `huella`; generar (`usar_ia` exige las `aprobadas` de la previa; 409 `aprobacion_invalida` si no coinciden, 409 `mes_sin_datos`) |
+| `GET /consejos?mes=`; `POST /consejos/{mes}/previa`; `POST /consejos/{mes}/generar`; `PATCH /consejos/{id}` | Leer (`no_disponible` si el mes no terminó), previa, generar (409 `mes_incompleto`), descartar o restaurar (409 si está obsoleto) |
 | `GET /predicciones/{mes}`; `POST /predicciones/{mes}/generar` | Leer, generar; solo el mes siguiente |
 | `GET /ia/consumo?mes=` | Tope, gastado, reservado, disponible y estado |
 
@@ -207,6 +207,10 @@ La IA no recibe importes: recibe hechos cualitativos (sube, baja, estable; orden
 
 `evidencia` guarda periodo, valores, fórmula, umbral e IDs de transacciones. La interfaz la muestra siempre. La IA explica con los mismos marcadores y validación; sin IA hay plantilla. Al regenerar, los que ya no aplican pasan a `obsoleto`; un descartado sigue así mientras no cambie su evidencia.
 
+**Implementación (t5).** Los umbrales y la lista de numerales viven en `app/umbrales.toml` (otro archivo con `UMBRALES_ARCHIVO`); un archivo inválido impide arrancar. Precisiones sobre las reglas: `exceso_categoria` exige los 3 meses previos con datos (el promedio cuenta como cero el mes en que la categoría no tuvo gasto), un promedio positivo y compara con el promedio redondeado a centavos que muestra la evidencia; `suscripcion` y `subida_recurrente` buscan cargos del mismo `comercio_normalizado` en los 6 meses previos, con el último cargo dentro del mes y el tramo final estable más largo; si hay subida no se emite además suscripción. «Estable» en el resumen = variación menor del 2 %. El hash de la evidencia ignora los nombres (renombrar no revive un descartado); un descartado que ya no aplica sigue descartado. Como máximo 12 consejos por mes y 6 llamadas de IA por generación (entradas iguales comparten una; el resto usa plantilla).
+
+**Aprobación de la IA (t5).** La previa (`POST .../previa`) devuelve la entrada exacta (hechos cualitativos y marcadores) y su `huella`; la IA nunca recibe importes, nombres, fechas ni IDs. `generar` con `usar_ia` solo envía si cada huella fue aprobada y la releída antes de cada envío sigue igual. El texto se guarda con el HTML escapado; la interfaz revierte solo esas cinco entidades y lo muestra como texto.
+
 ## 8. Predicción
 
 Cálculo con `Decimal`, sobre gasto neto mensual por categoría; un mes con datos pero sin gasto en la categoría vale cero. Solo meses calendario completos con algún movimiento; los meses sin datos se excluyen y se advierten. Se avisa si el último mes termina más de 5 días antes de fin de mes. «Meses de historia» = meses completos con datos, hasta 24.
@@ -267,7 +271,7 @@ Estimación de uso: 25 lotes de clasificación (2 000 tokens de entrada y 1 500 
 ## 10. Seguridad local
 
 - Cabeceras de caché: la API responde `no-store`; `/static` responde `no-cache` (revalida). Las rutas de la interfaz responden `no-cache` (`index.html` se lee en cada petición); los archivos de `/static/app/assets/` llevan hash y son inmutables.
-- Interfaz: las páginas (`/`, `/movimientos`, `/presupuestos`, `/importar`, `/cuentas`, `/categorias`, `/reglas`, `/clasificacion`, `/ajustes`) sirven el mismo `index.html`; `/nueva/*` redirige con 308 y `/privacidad` a `/ajustes`. Sin `interfaz/dist`, responden 503 con un mensaje claro.
+- Interfaz: las páginas (`/`, `/movimientos`, `/presupuestos`, `/importar`, `/cuentas`, `/categorias`, `/reglas`, `/clasificacion`, `/consejos`, `/ajustes`) sirven el mismo `index.html`; `/nueva/*` redirige con 308 y `/privacidad` a `/ajustes`. Sin `interfaz/dist`, responden 503 con un mensaje claro.
 - `app` publica `127.0.0.1:8000:8000`; `db` no publica puertos. Red `datos` interna (app, db) y red `salida` solo para app. Dentro del contenedor, Uvicorn escucha en `0.0.0.0`; el límite es la publicación.
 - Sin inicio de sesión en el MVP: se confía en la sesión del sistema operativo. `obtener_usuario_actual` devuelve el usuario local y es el único punto a sustituir. El `usuario_id` nunca viene del cliente. No exponer por túnel ni proxy.
 - Contra sitios maliciosos y DNS rebinding: `TrustedHost` (`localhost`, `127.0.0.1`), `Origin` exacto y cabecera `X-App-Request: 1` en toda escritura, CORS deshabilitado.
