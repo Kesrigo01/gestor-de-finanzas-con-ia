@@ -34,7 +34,7 @@ flowchart LR
 | Línea y tabla de evolución (t3) | La misma serie, en tabla visible por teclado bajo el gráfico | Ídem |
 | Presupuesto por categoría (t3) | Barra por categoría con gastado, restante y estado | `GET /dashboard` → `presupuestos` |
 | Tabla de categorías (t3) | Gasto, anterior, diferencia y porcentaje | `GET /dashboard` → `categorias` |
-| Real frente a previsto (t3) | Gasto real; previsto «Aún no disponible» | `GET /graficos/real-vs-previsto` |
+| Real frente a previsto (t3, t6) | Gasto real; previsto congelado con rango, o «Aún no disponible» si no hay | `GET /graficos/real-vs-previsto` |
 | Tabla de pedidos | Movimientos paginados | `GET /transacciones` |
 | Pestañas de estado | Todos / Gastos / Ingresos / Transferencias, sin conteos (la API no los da) | `tipo=` |
 | Búsqueda y chips | `texto`, cuenta, categoría, fechas, `sin_categoria`, `con_sugerencia` | `GET /transacciones` |
@@ -83,7 +83,7 @@ Se conservan las URL actuales. Orden de navegación: primero lo diario.
 
 Reglas de la previa: solo se envía lo que se mostró y quedó marcado. Cambiar selección, reclasificación o palabras ocultas invalida la previa y exige otra. Desmontar la pantalla la borra de memoria. Si no hay categorías o textos aprobados, el botón de IA se deshabilita. «Solo reglas» siempre está disponible.
 
-**Huecos.** t5: tarjeta de resumen (texto, origen IA/plantilla, desactualizado, generar) y lista de consejos con evidencia visible y descartar. t6: serie prevista rayada con rango en «Real frente a previsto», avisos y MAE. Hoy las tres claves del dashboard devuelven `estado: no_disponible`: se muestra un bloque sobrio «Aún no disponible», sin datos de muestra.
+**Huecos.** t5: tarjeta de resumen (texto, origen IA/plantilla, desactualizado, generar) y lista de consejos con evidencia visible y descartar. t6 (hecha): tarjeta «Gasto previsto del próximo mes» (siguiente al mes visto: total, rango, método, meses de historia, avisos, los dos MAE, tabla por categoría y botón de generar) y marcas de previsto con su rango en «Real frente a previsto». Las claves `resumen`, `consejos` y `prevision` del dashboard siguen devolviendo `estado: no_disponible`: la pantalla usa los endpoints propios de cada una.
 
 Cada vista: cargando, vacío, error con «Reintentar» y éxito. Al recargar tras una acción se conserva el contenido previo marcado como ocupado.
 

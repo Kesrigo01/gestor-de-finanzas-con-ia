@@ -4,6 +4,18 @@ Formato según [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### 2026-12-08 · t6 predicción
+
+#### Añadido
+- Predicción del gasto del mes siguiente, total y por categoría, sin IA y en `Decimal`: promedio simple (1–2 meses), recurrentes más promedio de 3 meses (3–11) y, desde 12 meses, suavizado exponencial (alfa 0.1–0.9 elegido solo con el entrenamiento) que compite con ambos. Evaluación con origen móvil frente al promedio simple (menor MAE, empate: base); rango por percentil 80 de los errores (máximo con menos de 6; regla especial con 3 meses); el total suma las categorías pero su rango sale de los errores del total.
+- Avisos: meses sin datos excluidos, último mes que termina más de 5 días antes de fin de mes, historia insuficiente y sin historia. `datos_hash` marca la previsión como desactualizada; el mes objetivo se regenera hasta que empieza y luego queda congelado.
+- API: `GET /predicciones/{mes}` y `POST /predicciones/{mes}/generar` (solo el mes siguiente; 409 `mes_no_permitido`). `GET /graficos/real-vs-previsto` devuelve el previsto congelado con su rango (`previsto_estado` `disponible`).
+- Interfaz: tarjeta de previsión en el Resumen (total, rango, método, meses de historia, avisos, los dos MAE y tabla por categoría, botón de generar) y gráfico de real frente a previsto con su tabla equivalente.
+- Migración `0003`: `predicciones.ambito` (`total`, `categoria`, `sin_categoria`) y `detalle`, restricciones de coherencia y clave única con el ámbito.
+
+#### Cambiado
+- La detección de cargos recurrentes de los consejos se factoriza en `recurrente_final` (`consejos/reglas.py`) y la predicción la reutiliza.
+
 ### 2026-12-08 · t5 resúmenes y consejos
 
 #### Añadido

@@ -73,5 +73,23 @@ export const rutasResumen = (dash: (mes: string) => Response | Promise<Response>
   'GET /graficos/calendario': (u) => json({ ...calendarioMuestra, mes: u.searchParams.get('mes') }),
   'GET /resumenes/*': (u) => json(resumenFalso(u.pathname.split('/').pop() ?? '')),
   'GET /consejos': (u) => json({ mes: u.searchParams.get('mes'), completo: true, estado: 'sin_generar', detectados: 0, items: [] }),
-  'GET /graficos/real-vs-previsto': (u) => json({ desde: u.searchParams.get('desde'), hasta: u.searchParams.get('hasta'), moneda: 'COP', previsto_estado: 'no_disponible', meses: [{ mes: '2026-03', tiene_datos: true, real: '75470.50', previsto: null }] }),
+  'GET /graficos/real-vs-previsto': (u) => json({ desde: u.searchParams.get('desde'), hasta: u.searchParams.get('hasta'), moneda: 'COP', previsto_estado: 'no_disponible', meses: [{ mes: '2026-03', tiene_datos: true, real: '75470.50', parcial: false, previsto: null, previsto_minimo: null, previsto_maximo: null }] }),
+  'GET /predicciones/*': (u) => json({ mes: u.pathname.split('/').pop(), moneda: 'COP', estado: 'sin_generar', generable: true, generada_en: null, total: null, categorias: [] }),
+});
+
+const filaBase = { categoria_id: null, categoria_nombre: null, advertencias: [], mae_modelo: null, mae_base: null, detalle: { n_errores: 0, alfa: null, recurrentes: [], resto: null } };
+
+/** Previsión de muestra (SINTÉTICA) con total y dos categorías, tal como la devuelve la API. */
+export const prediccionFalsa = (mes: string, extra: Record<string, unknown> = {}) => ({
+  mes, moneda: 'COP', estado: 'vigente', generable: true, generada_en: '2026-12-03T15:00:00Z',
+  total: {
+    ...filaBase, ambito: 'total', metodo: 'suma_categorias', valor: '1234567.50', minimo: '1000000.00', maximo: '1500000.25', meses_historia: 6,
+    mae_modelo: '120000.00', mae_base: '150000.50', detalle: { n_errores: 3, alfa: null, recurrentes: [], resto: null },
+    advertencias: [{ codigo: 'meses_sin_datos', mensaje: 'Se excluyeron meses sin movimientos (no cuentan como gasto cero): 2026-05.', meses: ['2026-05'] }],
+  },
+  categorias: [
+    { ...filaBase, ambito: 'categoria', categoria_id: 'k1', categoria_nombre: 'Alimentación', metodo: 'recurrentes_promedio', valor: '800000.00', minimo: '700000.00', maximo: '900000.00', meses_historia: 6, detalle: { n_errores: 3, alfa: null, recurrentes: [{ comercio: 'NETFLIX.COM', valor: '20000.00' }], resto: '780000.00' } },
+    { ...filaBase, ambito: 'sin_categoria', categoria_nombre: 'Sin categoría', metodo: 'promedio_simple', valor: '434567.50', minimo: '300000.00', maximo: '500000.00', meses_historia: 6 },
+  ],
+  ...extra,
 });

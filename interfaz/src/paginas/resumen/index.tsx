@@ -11,7 +11,7 @@ import { EnTitulo } from '@/components/marco/en-titulo';
 import { SelectorMes } from '@/components/marco/selector-mes';
 import { Bloque, VacioVista } from '@/components/marco/vista-estado';
 import { Entrada } from '@/components/ui/entrada';
-import { EstadoCarga, EstadoNoDisponible, EstadoVacio } from '@/components/ui/estados';
+import { EstadoVacio } from '@/components/ui/estados';
 import { InfoPunto } from '@/components/ui/infopunto';
 import { formatearMes, sentidoDecimal } from '@/lib/formato';
 import { copExacto } from '@/lib/resumen-formato';
@@ -21,6 +21,7 @@ import { CategoriasTabla } from './categorias-tabla';
 import { Kpis } from './kpis';
 import { PresupuestoCategorias } from './presupuesto-categorias';
 import { RealPrevistoBloque } from './real-previsto';
+import { PanelPrediccion } from './prediccion';
 import { PanelConsejos, PanelResumenTexto } from './texto-consejos';
 import type { RealPrevisto } from './tipos';
 
@@ -36,7 +37,7 @@ function Titulo2({ children, ayuda, etiquetaAyuda }: { children: string; ayuda?:
   );
 }
 
-/** Resumen del mes (paso 10a): cifras, gráficos y huecos de t5/t6 con datos del servidor; el mes vive en la URL. */
+/** Resumen del mes (paso 10a): cifras, gráficos y resumen, consejos y previsión con datos del servidor; el mes vive en la URL. */
 export default function Resumen() {
   const [params, setParams] = useSearchParams();
   const { mes, corregido } = mesDeParametro(params.get('mes'));
@@ -147,17 +148,17 @@ export default function Resumen() {
             <Bloque vista={rvp}>{(x) => <RealPrevistoBloque datos={x} />}</Bloque>
           </Entrada>
 
-          <Entrada i={8} etiqueta="Resumen del mes" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
+          <Entrada i={8} etiqueta="Resumen del mes" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-6">
             <Titulo2>Resumen del mes</Titulo2>
             <PanelResumenTexto mes={mes} />
           </Entrada>
-          <Entrada i={9} etiqueta="Consejos de ahorro" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
+          <Entrada i={9} etiqueta="Consejos de ahorro" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-6">
             <Titulo2>Consejos de ahorro</Titulo2>
             <PanelConsejos mes={mes} />
           </Entrada>
-          <Entrada i={10} etiqueta="Gasto previsto del próximo mes" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
+          <Entrada i={10} etiqueta="Gasto previsto del próximo mes" className={PANEL}>
             <Titulo2>Gasto previsto del próximo mes</Titulo2>
-            {d || dash.hayError ? <EstadoNoDisponible texto="La previsión aún no está disponible." /> : <EstadoCarga alto={96} />}
+            <PanelPrediccion mes={mes} />
           </Entrada>
         </div>
       </div>
