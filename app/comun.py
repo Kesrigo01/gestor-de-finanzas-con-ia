@@ -72,6 +72,8 @@ FechaRazonable = Annotated[date, AfterValidator(_validar_fecha)]
 
 def mes_a_fecha(mes: str) -> date:
     try:
+        if len(mes) != 7:  # strptime acepta «2026-3»: aquí solo AAAA-MM exacto
+            raise ValueError(mes)
         f = datetime.strptime(mes, "%Y-%m").date()
     except ValueError as e:
         raise ErrorApi(422, "mes_invalido", "El mes debe tener formato AAAA-MM") from e

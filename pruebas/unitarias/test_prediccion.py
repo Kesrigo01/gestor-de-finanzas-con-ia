@@ -257,3 +257,57 @@ def test_aviso_si_el_ultimo_mes_termina_mas_de_cinco_dias_antes_de_fin_de_mes():
     assert "ultimo_mes_incompleto" not in codigos(date(2026, 10, 26))  # 5 días antes: no avisa
     assert "ultimo_mes_incompleto" in codigos(date(2026, 10, 25))      # 6 días antes: avisa
     assert "ultimo_mes_incompleto" in codigos(date(2026, 10, 3))
+
+
+# -- reembolsos: gasto neto negativo -----------------------------------------------------------
+def _coherente(f):
+    assert f.valor >= 0 and 0 <= f.minimo <= f.valor <= f.maximo, f
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_reembolsos_con_menos_de_tres_meses_no_dan_valores_negativos(n):
+    r = M.calcular(datos({"A": ["-50", "-30"][:n], "B": ["100", "100"][:n]}))
+    assert r.categorias["A"].valor == D("0.00")
+    _coherente(r.categorias["A"])
+    assert r.total.valor == r.categorias["B"].valor == D("100.00")  # suma de categorías ya recortadas
+    _coherente(r.total)
+
+
+def test_mes_solo_con_reembolsos_y_total_negativo():
+    r = M.calcular(datos({"A": ["-50", "-30"]}))
+    assert r.total.valor == D("0.00")
+    _coherente(r.total)
+    _coherente(r.categorias["A"])
+
+
+@pytest.mark.parametrize("n", [3, 4, 9, 12])
+def test_reembolsos_con_tres_o_mas_meses_coherentes_y_gana_base_recortada(n):
+    serie = [str(-10 * (i + 1)) for i in range(n)]
+    r = M.calcular(datos({"A": serie, "B": ["100"] * n}))
+    for f in (*r.categorias.values(), r.total):
+        _coherente(f)
+        assert f.mae_base is None or f.mae_base >= 0
+    assert r.categorias["A"].valor == D("0.00")
+    assert r.total.valor == D("100.00")
+
+
+def test_recortar_la_base_cambia_su_mae_con_la_misma_vara():
+    # la base se recorta a 0 como cualquier predicción: error = |0 - real| = 10, no |-20 - real|
+    r = M.calcular(datos({"A": ["-10", "-10", "-10", "-10"]}))
+    assert r.categorias["A"].mae_base == D("10.00")
+
+
+def test_un_reembolso_ajeno_no_anula_el_recurrente_ni_se_expone_negativo():
+    series = {"A": ["0", "0", "0", "0"]}
+    series["A"] = ["-100000", "-100000", "-100000", "-100000"]
+    cargos = [cargo("NETFLIX", i, 5, "20000") for i in (1, 2, 3)]
+    f = M.calcular(datos(series, cargos)).categorias["A"]
+    assert f.metodo == M.PRINCIPAL and f.valor == D("20000.00") and f.resto == D("0.00")
+    _coherente(f)
+
+
+def test_ids_de_cargos_ordenan_por_fecha_con_mas_de_diez_cargos():
+    cargos = [cargo("X", 3, 2, "1000"), cargo("X", 3, 3, "1000"), cargo("X", 3, 4, "1000")]
+    cargos += [cargo("X", 3, 5, "1000")] * 8  # más de 10 cargos del mismo comercio el mismo mes
+    r, _ = M.recurrentes(datos({"A": ["1"] * 5}, cargos), 5, M.Reglas())
+    assert r == []  # no hay cadena de 25–35 días; el orden no revienta

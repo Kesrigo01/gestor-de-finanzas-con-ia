@@ -156,7 +156,7 @@ def recurrentes(datos: Datos, k: int, reglas: Reglas) -> tuple[list[Recurrente],
     excluido: dict[Cat, Decimal] = {}
     for comercio in sorted(por_comercio):
         cargos = sorted(por_comercio[comercio], key=lambda c: (c.fecha, c.importe, c.categoria or ""))
-        por_id = {str(i): c for i, c in enumerate(cargos)}
+        por_id = {f"{i:06d}": c for i, c in enumerate(cargos)}
         r = R.recurrente_final([R.Cargo(i, c.fecha, c.importe) for i, c in por_id.items()], VENTANA,
                                reglas.dias_min, reglas.dias_max, reglas.tolerancia_pct)
         if r is None:
@@ -185,6 +185,7 @@ def predecir_principal(datos: Datos, k: int, reglas: Reglas
     res = {}
     for cat, serie in datos.gasto.items():
         resto = (sum(serie[k - VENTANA:k], Decimal(0)) - excluido.get(cat, Decimal(0))) / VENTANA
+        resto = max(resto, Decimal(0))  # un reembolso ajeno no anula un cargo recurrente
         parte = rec.get(cat, Decimal(0))
         res[cat] = Principal(_no_negativo(parte + resto), q2(parte), q2(resto))
     return res, hallados
@@ -221,14 +222,14 @@ def rango(valor: Decimal, errores: list[Decimal], serie: list[Decimal]) -> tuple
     if len(serie) < MIN_ORIGEN:
         bajo = min(min(serie), valor * (100 - AMPLIACION_PCT) / 100)
         alto = max(max(serie), valor * (100 + AMPLIACION_PCT) / 100)
-        return _no_negativo(bajo), q2(alto)
+        return _no_negativo(min(bajo, valor)), q2(max(alto, valor))
     if not errores:
         mitad = max(valor * MINIMO_PCT / 100, (max(serie) - min(serie)) / 2)
     elif len(errores) < MIN_ERRORES:
         mitad = max(errores)
     else:
         mitad = percentil_80(errores)
-    return _no_negativo(valor - mitad), q2(valor + mitad)
+    return _no_negativo(min(valor - mitad, valor)), q2(max(valor + mitad, valor))
 
 
 @dataclass(frozen=True)
@@ -271,14 +272,14 @@ def calcular(datos: Datos, reglas: Reglas = Reglas()) -> Calculo:
     filas: dict[Cat, Fila] = {}
     valor_total = Decimal(0)
     for cat, serie in cats.items():
-        base = q2(promedio(serie))
+        base = _no_negativo(promedio(serie))  # con reembolsos netos el promedio puede ser negativo
         if n < MIN_ORIGEN:  # 1–2 meses: promedio simple, rango por mínimo y máximo
             lo, hi = rango(base, [], serie)
             filas[cat] = Fila(BASE, base, lo, hi, None, None)
             valor_total += base
             continue
         pred: dict[str, dict[int, Decimal]] = {
-            BASE: {k: q2(promedio(serie[:k])) for k in origenes},
+            BASE: {k: _no_negativo(promedio(serie[:k])) for k in origenes},
             PRINCIPAL: {k: por_origen[k][cat].valor for k in origenes}}
         if n >= MIN_SUAVIZADO:
             pred[SUAVIZADO] = {k: suavizado(serie[:k])[0] for k in origenes}
@@ -307,6 +308,6 @@ def calcular(datos: Datos, reglas: Reglas = Reglas()) -> Calculo:
         lo, hi = rango(valor_total, [], total_serie)
         return Calculo(n, Fila(SUMA, valor_total, lo, hi, None, None), filas)
     err_total = [abs(suma_elegidas[k] - total_serie[k]) for k in origenes]
-    err_base = [abs(q2(promedio(total_serie[:k])) - total_serie[k]) for k in origenes]
+    err_base = [abs(_no_negativo(promedio(total_serie[:k])) - total_serie[k]) for k in origenes]
     lo, hi = rango(valor_total, err_total, total_serie)
     return Calculo(n, Fila(SUMA, valor_total, lo, hi, mae(err_total), mae(err_base), len(origenes)), filas)

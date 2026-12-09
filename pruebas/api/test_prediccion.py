@@ -248,3 +248,38 @@ def test_filas_guardadas_comparten_hash_y_regenerar_sin_cambios_lo_conserva(clie
     gasto_mes(cliente, cuenta, "2026-10", "1.00", cats["Salud"], dia=27, desc="UNO")
     generar(cliente)
     assert hashes()[0] != h1[0]
+
+
+def reembolso(c, cuenta, mes, importe, categoria=None, dia=15):
+    return tx(c, cuenta, f"{mes}-{dia:02d}", importe, "gasto", f"DEVOLUCION {mes}", categoria)
+
+
+@pytest.mark.parametrize("meses_", [("2026-09", "2026-10"), ("2026-07", "2026-08", "2026-09", "2026-10")])
+def test_reembolsos_netos_no_rompen_la_generacion(cliente, cuenta, meses_):
+    cats = categorias(cliente)
+    for m in meses_:
+        reembolso(cliente, cuenta, m, "50000.00", cats["Salud"], dia=28)  # gasto neto negativo
+        gasto_mes(cliente, cuenta, m, "100000.00", cats["Transporte"])
+    r = generar(cliente)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    por = {c["categoria_nombre"]: c for c in j["categorias"]}
+    assert por["Salud"]["valor"] == "0.00" and por["Transporte"]["valor"] == "100000.00"
+    assert j["total"]["valor"] == "100000.00"
+    for f in (j["total"], *j["categorias"]):
+        assert Decimal(f["minimo"]) <= Decimal(f["valor"]) <= Decimal(f["maximo"])
+        assert Decimal(f["minimo"]) >= 0
+
+
+def test_mes_solo_con_reembolsos_genera_en_cero(cliente, cuenta):
+    cats = categorias(cliente)
+    reembolso(cliente, cuenta, "2026-10", "30000.00", cats["Salud"], dia=28)
+    j = generar(cliente).json()
+    assert j["total"]["valor"] == "0.00" and j["total"]["minimo"] == "0.00"
+    assert Decimal(j["total"]["maximo"]) >= 0
+
+
+@pytest.mark.parametrize("mes", ["2026-3", "2026-03-", "2026-003", "+2026-3", " 2026-03"])
+def test_mes_exige_formato_exacto(cliente, mes):
+    assert cliente.get(f"{A}/predicciones/{mes}").status_code in (404, 422)
+    assert cliente.get(f"{A}/dashboard", params={"mes": mes}).status_code == 422

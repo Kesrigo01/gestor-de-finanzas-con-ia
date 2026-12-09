@@ -28,7 +28,7 @@ function Grafico({ meses }: { meses: readonly Punto[] }) {
             return (
               <div key={m.mes} className="relative flex h-full justify-center gap-[3px]">
                 <span className="relative h-full w-[min(14px,32%)]">
-                  {m.tiene_datos ? <span className="cb-hatch absolute inset-x-0 rounded-t-md" style={{ top: `${tramo(real, esc).top}%`, height: `${tramo(real, esc).alto}%` }} /> : <span className="absolute inset-x-[30%] bottom-0 h-1 rounded-full bg-[var(--cb-line-2)]" />}
+                  {m.tiene_datos ? <span data-parcial={m.parcial ? 'true' : undefined} className={`absolute inset-x-0 rounded-t-md ${m.parcial ? 'border-2 border-dashed border-[var(--cb-text)] bg-transparent' : 'cb-hatch'}`} style={{ top: `${tramo(real, esc).top}%`, height: `${tramo(real, esc).alto}%` }} /> : <span className="absolute inset-x-[30%] bottom-0 h-1 rounded-full bg-[var(--cb-line-2)]" />}
                 </span>
                 <span className="relative h-full w-[min(14px,32%)]">
                   {tieneP ? (
@@ -47,6 +47,7 @@ function Grafico({ meses }: { meses: readonly Punto[] }) {
       <p className="cb-faint mt-9 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <span className="inline-flex items-center gap-1.5"><i className="cb-hatch inline-block h-3 w-3 rounded-sm" />Gasto real</span>
         <span className="inline-flex items-center gap-1.5"><i className="inline-block h-3 w-0.5 bg-[var(--cb-sea)]" />Previsto y su rango</span>
+        {meses.some((m) => m.parcial) ? <span className="inline-flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border-2 border-dashed border-[var(--cb-text)]" />Mes en curso (gasto parcial)</span> : null}
       </p>
     </div>
   );

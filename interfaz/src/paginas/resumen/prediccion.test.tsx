@@ -108,6 +108,16 @@ describe('RealPrevistoBloque', () => {
     expect(fila).toHaveTextContent(`$${N}90.000`);
     expect(fila).toHaveTextContent(`$${N}80.000 a $${N}120.000,25`);
     expect(screen.getByRole('rowheader', { name: 'noviembre de 2026 (en curso)' })).toBeInTheDocument();
+    // el mes en curso se dibuja punteado y sin relleno, con su propia leyenda; los demás, rayados
+    const grafico = screen.getByTestId('grafico-real-previsto');
+    expect(grafico.querySelectorAll('[data-parcial="true"]')).toHaveLength(1);
+    expect(grafico.querySelectorAll('.cb-hatch').length).toBeGreaterThanOrEqual(2);
+    expect(within(grafico).getByText('Mes en curso (gasto parcial)')).toBeInTheDocument();
+  });
+
+  it('sin mes en curso no hay leyenda de parcial', () => {
+    pintar(<RealPrevistoBloque datos={{ desde: '2026-09', hasta: '2026-10', moneda: 'COP', previsto_estado: 'disponible', meses: [punto('2026-10', { previsto: '90000.00', previsto_minimo: '80000.00', previsto_maximo: '120000.00' })] } as never} />);
+    expect(screen.queryByText('Mes en curso (gasto parcial)')).toBeNull();
   });
 
   it('sin previsión guardada no hay gráfico y se explica cuándo aparecerá', () => {
