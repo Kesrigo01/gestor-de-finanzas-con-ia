@@ -8,7 +8,7 @@ from app.comun import mes_a_fecha
 from app.db import obtener_sesion
 from app.dependencias import obtener_usuario_actual
 from app.modulos.consejos import servicio
-from app.modulos.consejos.esquemas import ConsejoOut, ConsejosOut, EstadoIn, GenerarIn, PreviaOut
+from app.modulos.consejos.esquemas import ConsejoOut, ConsejosOut, EstadoIn, GenerarIn, PreviaIAOut
 
 router = APIRouter(prefix="/consejos", tags=["consejos"])
 Ses = Annotated[Session, Depends(obtener_sesion, scope="function")]
@@ -31,7 +31,7 @@ def cambiar(consejo_id: UUID, datos: EstadoIn, sesion: Ses, usuario: Usr):
 # Sin la sesión por petición: la IA no se llama con una transacción abierta.
 
 
-@router.post("/{mes}/previa", response_model=PreviaOut)
+@router.post("/{mes}/previa", response_model=PreviaIAOut)
 def previa(mes: str, request: Request, usuario: Usr):
     e = request.app.state
     return servicio.previa(e.fabrica, e.ia, e.umbrales, usuario, mes_a_fecha(mes))

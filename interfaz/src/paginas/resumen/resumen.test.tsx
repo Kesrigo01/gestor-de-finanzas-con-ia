@@ -36,8 +36,8 @@ describe('Resumen', () => {
     expect(llamadas.find((l) => l.ruta === '/graficos/evolucion')?.params.get('desde')).toBe('2025-04');
     expect(llamadas.every((l) => l.metodo === 'GET')).toBe(true);
     expect(await screen.findByText('Mostrando marzo de 2026.')).toBeInTheDocument();
-    // huecos de t5/t6
-    expect(screen.getAllByText('Aún no disponible').length).toBeGreaterThanOrEqual(4);
+    // huecos de t6 (y aún sin textos de t5)
+    expect(screen.getAllByText('Aún no disponible').length).toBeGreaterThanOrEqual(2);
   });
 
   it('un mes que no es válido no llega a la API: se usa el mes en curso', async () => {

@@ -21,6 +21,7 @@ import { CategoriasTabla } from './categorias-tabla';
 import { Kpis } from './kpis';
 import { PresupuestoCategorias } from './presupuesto-categorias';
 import { RealPrevistoBloque } from './real-previsto';
+import { PanelConsejos, PanelResumenTexto } from './texto-consejos';
 import type { RealPrevisto } from './tipos';
 
 const PANEL = 'cb-pane col-span-12 p-5 max-sm:p-4';
@@ -146,16 +147,18 @@ export default function Resumen() {
             <Bloque vista={rvp}>{(x) => <RealPrevistoBloque datos={x} />}</Bloque>
           </Entrada>
 
-          {([
-            ['Resumen del mes', 'El resumen aún no está disponible.', 'resumen'],
-            ['Consejos de ahorro', 'Los consejos aún no están disponibles.', 'consejos'],
-            ['Gasto previsto del próximo mes', 'La previsión aún no está disponible.', 'prevision'],
-          ] as const).map(([titulo, texto, clave], i) => (
-            <Entrada key={clave} i={8 + i} etiqueta={titulo} className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
-              <Titulo2>{titulo}</Titulo2>
-              {d || dash.hayError ? <EstadoNoDisponible texto={texto} /> : <EstadoCarga alto={96} />}
-            </Entrada>
-          ))}
+          <Entrada i={8} etiqueta="Resumen del mes" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
+            <Titulo2>Resumen del mes</Titulo2>
+            <PanelResumenTexto mes={mes} />
+          </Entrada>
+          <Entrada i={9} etiqueta="Consejos de ahorro" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
+            <Titulo2>Consejos de ahorro</Titulo2>
+            <PanelConsejos mes={mes} />
+          </Entrada>
+          <Entrada i={10} etiqueta="Gasto previsto del próximo mes" className="cb-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-4">
+            <Titulo2>Gasto previsto del próximo mes</Titulo2>
+            {d || dash.hayError ? <EstadoNoDisponible texto="La previsión aún no está disponible." /> : <EstadoCarga alto={96} />}
+          </Entrada>
         </div>
       </div>
     </div>

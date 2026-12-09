@@ -61,9 +61,17 @@ export function dashboardFalso(mes: string, extra: Partial<Dashboard> = {}): Das
   } as Dashboard;
 }
 
+/** Resumen sin generar, con las cifras de muestra. */
+export const resumenFalso = (mes: string) => ({
+  mes, estado: 'sin_generar', desactualizado: false, texto: null, origen: null, ia_estado: null, generado_en: null,
+  datos: { ...dashboardFalso(mes), mes_anterior: '2026-02', anterior_tiene_datos: true, comparacion: dashboardFalso(mes).comparacion, categorias: [] },
+});
+
 export const rutasResumen = (dash: (mes: string) => Response | Promise<Response>): Record<string, Manejador> => ({
   'GET /dashboard': (u) => dash(u.searchParams.get('mes') ?? ''),
   'GET /graficos/evolucion': (u) => json({ ...evolucionMuestra, hasta: u.searchParams.get('hasta') }),
   'GET /graficos/calendario': (u) => json({ ...calendarioMuestra, mes: u.searchParams.get('mes') }),
+  'GET /resumenes/*': (u) => json(resumenFalso(u.pathname.split('/').pop() ?? '')),
+  'GET /consejos': (u) => json({ mes: u.searchParams.get('mes'), completo: true, estado: 'sin_generar', detectados: 0, items: [] }),
   'GET /graficos/real-vs-previsto': (u) => json({ desde: u.searchParams.get('desde'), hasta: u.searchParams.get('hasta'), moneda: 'COP', previsto_estado: 'no_disponible', meses: [{ mes: '2026-03', tiene_datos: true, real: '75470.50', previsto: null }] }),
 });

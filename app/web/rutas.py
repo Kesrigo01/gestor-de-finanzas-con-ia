@@ -16,7 +16,7 @@ DIST = RAIZ.parents[1] / "interfaz" / "dist"
 # Lista explícita, sin comodín: cualquier otra ruta sigue en 404 y `/api` nunca devuelve HTML.
 RUTAS_INTERFAZ = (
     "/", "/movimientos", "/presupuestos", "/importar", "/cuentas",
-    "/categorias", "/reglas", "/clasificacion", "/ajustes",
+    "/categorias", "/reglas", "/clasificacion", "/consejos", "/ajustes",
 )
 # Prefijo antiguo de convivencia (/nueva/...): se redirige a la ruta equivalente para no romper marcadores.
 PREFIJO_ANTIGUO = "/nueva"

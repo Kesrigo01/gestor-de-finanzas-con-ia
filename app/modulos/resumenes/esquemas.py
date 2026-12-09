@@ -64,7 +64,7 @@ class SolicitudPrevia(Esquema):
     huella: str  # lo que se aprueba
 
 
-class PreviaOut(Esquema):
+class PreviaIAOut(Esquema):
     ia_estado: IaBloqueo | None  # nulo = el envío es posible, previa aprobación
     ia_motivo: str | None
     aviso_80: bool

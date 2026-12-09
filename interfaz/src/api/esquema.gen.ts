@@ -114,6 +114,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/consejos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer
+         * @description Consejos guardados del mes y si siguen vigentes. Nunca llama a la IA.
+         */
+        get: operations["leer_api_v1_consejos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consejos/{consejo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar
+         * @description Descartar o restaurar. Un consejo obsoleto no se puede cambiar.
+         */
+        patch: operations["cambiar_api_v1_consejos__consejo_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/consejos/{mes}/generar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generar */
+        post: operations["generar_api_v1_consejos__mes__generar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consejos/{mes}/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Previa */
+        post: operations["previa_api_v1_consejos__mes__previa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cuentas": {
         parameters: {
             query?: never;
@@ -449,6 +523,60 @@ export interface paths {
         patch: operations["editar_api_v1_reglas__regla_id__patch"];
         trace?: never;
     };
+    "/api/v1/resumenes/{mes}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer
+         * @description Lo guardado y si sigue vigente; sin texto si aún no se generó. Nunca llama a la IA.
+         */
+        get: operations["leer_api_v1_resumenes__mes__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resumenes/{mes}/generar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generar */
+        post: operations["generar_api_v1_resumenes__mes__generar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resumenes/{mes}/previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Previa */
+        post: operations["previa_api_v1_resumenes__mes__previa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/salud": {
         parameters: {
             query?: never;
@@ -609,6 +737,15 @@ export interface components {
             /** Importe */
             importe: string;
         };
+        /** CargoEvidencia */
+        CargoEvidencia: {
+            /** Fecha */
+            fecha: string;
+            /** Id */
+            id: string;
+            /** Importe */
+            importe: string;
+        };
         /**
          * CategoriaAprobada
          * @description Un nombre de categoría que el usuario vio en la previa y aprobó enviar.
@@ -676,6 +813,19 @@ export interface components {
             /** Nombre */
             nombre?: string | null;
         };
+        /** CategoriaResumen */
+        CategoriaResumen: {
+            /** Anterior */
+            anterior: string;
+            /** Diferencia */
+            diferencia: string | null;
+            /** Gasto */
+            gasto: string;
+            /** Nombre */
+            nombre: string;
+            /** Porcentaje */
+            porcentaje: string | null;
+        };
         /** CategoriasEnvioOut */
         CategoriasEnvioOut: {
             /** Categorias */
@@ -710,6 +860,12 @@ export interface components {
             ingreso: components["schemas"]["Variacion"];
             /** Mes Anterior */
             mes_anterior: string;
+        };
+        /** ComparacionResumen */
+        ComparacionResumen: {
+            balance: components["schemas"]["VariacionResumen"];
+            gasto: components["schemas"]["VariacionResumen"];
+            ingreso: components["schemas"]["VariacionResumen"];
         };
         /** ConSigno */
         ConSigno: {
@@ -775,6 +931,59 @@ export interface components {
             categorias_ia?: components["schemas"]["CategoriaAprobada"][] | null;
             /** Textos Ia */
             textos_ia?: components["schemas"]["TextoAprobado"][] | null;
+        };
+        /** ConsejoOut */
+        ConsejoOut: {
+            /**
+             * Actualizado En
+             * Format: date-time
+             */
+            actualizado_en: string;
+            /** Clave */
+            clave: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "activo" | "descartado" | "obsoleto";
+            evidencia: components["schemas"]["EvidenciaConsejo"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mes */
+            mes: string;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "ia" | "plantilla";
+            /**
+             * Regla
+             * @enum {string}
+             */
+            regla: "exceso_categoria" | "presupuesto_superado" | "suscripcion" | "subida_recurrente";
+            /** Texto */
+            texto: string;
+        };
+        /** ConsejosOut */
+        ConsejosOut: {
+            /** Completo */
+            completo: boolean;
+            /** Detectados */
+            detectados: number;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "no_disponible" | "sin_generar" | "vigente" | "desactualizado";
+            /** Ia Estado */
+            ia_estado?: ("usada" | "cache" | "deshabilitada" | "tope_agotado" | "no_disponible" | "respuesta_invalida") | null;
+            /** Items */
+            items: components["schemas"]["ConsejoOut"][];
+            /** Mes */
+            mes: string;
         };
         /** ConsumoOut */
         ConsumoOut: {
@@ -900,6 +1109,31 @@ export interface components {
             /** Tiene Datos */
             tiene_datos: boolean;
         };
+        /**
+         * DatosResumen
+         * @description Las cifras exactas (SQL/Decimal) sobre las que se redactó el texto.
+         */
+        DatosResumen: {
+            /** Anterior Tiene Datos */
+            anterior_tiene_datos: boolean;
+            /** Balance */
+            balance: string;
+            /** Categorias */
+            categorias: components["schemas"]["CategoriaResumen"][];
+            comparacion: components["schemas"]["ComparacionResumen"];
+            /** Gasto */
+            gasto: string;
+            /** Ingreso */
+            ingreso: string;
+            /** Mes */
+            mes: string;
+            /** Mes Anterior */
+            mes_anterior: string;
+            /** Parcial */
+            parcial: boolean;
+            /** Tiene Datos */
+            tiene_datos: boolean;
+        };
         /** DebitoCredito */
         DebitoCredito: {
             /** Columna Credito */
@@ -983,6 +1217,53 @@ export interface components {
             /** Textos Omitidos */
             textos_omitidos: number;
         };
+        /** EstadoIn */
+        EstadoIn: {
+            /**
+             * Estado
+             * @description descartar o restaurar
+             * @enum {string}
+             */
+            estado: "activo" | "descartado";
+        };
+        /**
+         * EvidenciaConsejo
+         * @description Lo que sustenta el consejo; la interfaz lo muestra siempre.
+         */
+        EvidenciaConsejo: {
+            /** Cargos */
+            cargos?: components["schemas"]["CargoEvidencia"][] | null;
+            /** Categoria Id */
+            categoria_id?: string | null;
+            /** Categoria Nombre */
+            categoria_nombre?: string | null;
+            /** Comercio */
+            comercio?: string | null;
+            /** Comercio Clave */
+            comercio_clave?: string | null;
+            /** Detalle */
+            detalle: components["schemas"]["ValorEvidencia"][];
+            /** Formula */
+            formula: string;
+            /** Intervalos Dias */
+            intervalos_dias?: number[] | null;
+            /** Parametros */
+            parametros: {
+                [key: string]: unknown;
+            };
+            /** Periodo */
+            periodo: string;
+            /** Periodo Base */
+            periodo_base?: string[] | null;
+            /** Transacciones */
+            transacciones: string[];
+            /** Transacciones Total */
+            transacciones_total: number;
+            /** Umbral */
+            umbral: string;
+            /** Valores */
+            valores: components["schemas"]["ValorEvidencia"][];
+        };
         /** EvolucionOut */
         EvolucionOut: {
             /** Desde */
@@ -1033,6 +1314,16 @@ export interface components {
             enviar_ia?: boolean | null;
             /** Tipo */
             tipo?: ("gasto" | "ingreso" | "transferencia") | null;
+        };
+        /** GenerarIn */
+        GenerarIn: {
+            /** Aprobadas */
+            aprobadas?: string[];
+            /**
+             * Usar Ia
+             * @default false
+             */
+            usar_ia: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1280,6 +1571,19 @@ export interface components {
             /** Restante */
             restante: string;
         };
+        /** PreviaIAOut */
+        PreviaIAOut: {
+            /** Aviso 80 */
+            aviso_80: boolean;
+            /** Ia Estado */
+            ia_estado: ("deshabilitada" | "tope_agotado" | "bloqueada") | null;
+            /** Ia Motivo */
+            ia_motivo: string | null;
+            /** Porcentaje Usado */
+            porcentaje_usado: number;
+            /** Solicitudes */
+            solicitudes: components["schemas"]["SolicitudPrevia"][];
+        };
         /** PreviaIn */
         PreviaIn: {
             /** Ids */
@@ -1444,6 +1748,40 @@ export interface components {
             /** Tipo Patron */
             tipo_patron?: ("exacto" | "prefijo" | "contiene") | null;
         };
+        /** ResumenOut */
+        ResumenOut: {
+            datos: components["schemas"]["DatosResumen"];
+            /** Desactualizado */
+            desactualizado: boolean;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "sin_generar" | "vigente" | "desactualizado";
+            /** Generado En */
+            generado_en: string | null;
+            /** Ia Estado */
+            ia_estado: ("usada" | "cache" | "deshabilitada" | "tope_agotado" | "no_disponible" | "respuesta_invalida") | null;
+            /** Mes */
+            mes: string;
+            /** Origen */
+            origen: ("ia" | "plantilla") | null;
+            /** Texto */
+            texto: string | null;
+        };
+        /** SolicitudPrevia */
+        SolicitudPrevia: {
+            /** Entrada */
+            entrada: {
+                [key: string]: unknown;
+            };
+            /** Huella */
+            huella: string;
+            /** Proposito */
+            proposito: string;
+            /** Sistema */
+            sistema: string;
+        };
         /**
          * TextoAprobado
          * @description Un texto saneado que el usuario vio en la previa y aprobó enviar.
@@ -1554,8 +1892,31 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** ValorEvidencia */
+        ValorEvidencia: {
+            /** Clave */
+            clave: string;
+            /** Etiqueta */
+            etiqueta: string;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "dinero" | "porcentaje" | "entero";
+            /** Valor */
+            valor: string;
+        };
         /** Variacion */
         Variacion: {
+            /** Anterior */
+            anterior: string | null;
+            /** Diferencia */
+            diferencia: string | null;
+            /** Porcentaje */
+            porcentaje: string | null;
+        };
+        /** VariacionResumen */
+        VariacionResumen: {
             /** Anterior */
             anterior: string | null;
             /** Diferencia */
@@ -1798,6 +2159,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leer_api_v1_consejos_get: {
+        parameters: {
+            query: {
+                /** @description AAAA-MM */
+                mes: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsejosOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cambiar_api_v1_consejos__consejo_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consejo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstadoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsejoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generar_api_v1_consejos__mes__generar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsejosOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previa_api_v1_consejos__mes__previa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaIAOut"];
                 };
             };
             /** @description Validation Error */
@@ -2594,6 +3088,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReglaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leer_api_v1_resumenes__mes__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generar_api_v1_resumenes__mes__generar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previa_api_v1_resumenes__mes__previa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mes: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaIAOut"];
                 };
             };
             /** @description Validation Error */

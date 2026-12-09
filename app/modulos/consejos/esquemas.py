@@ -5,9 +5,9 @@ from uuid import UUID
 from pydantic import Field
 
 from app.comun import Esquema
-from app.modulos.resumenes.esquemas import GenerarIn, IaEstado, PreviaOut
+from app.modulos.resumenes.esquemas import GenerarIn, IaEstado, PreviaIAOut
 
-__all__ = ["ConsejoOut", "ConsejosOut", "EstadoIn", "GenerarIn", "PreviaOut"]
+__all__ = ["ConsejoOut", "ConsejosOut", "EstadoIn", "GenerarIn", "PreviaIAOut"]
 
 Regla = Literal["exceso_categoria", "presupuesto_superado", "suscripcion", "subida_recurrente"]
 
@@ -25,7 +25,7 @@ class CargoEvidencia(Esquema):
     importe: str
 
 
-class Evidencia(Esquema):
+class EvidenciaConsejo(Esquema):
     """Lo que sustenta el consejo; la interfaz lo muestra siempre."""
 
     periodo: str
@@ -50,7 +50,7 @@ class ConsejoOut(Esquema):
     mes: str
     regla: Regla
     clave: str
-    evidencia: Evidencia
+    evidencia: EvidenciaConsejo
     texto: str  # con el HTML escapado: se muestra como texto, nunca como HTML
     origen: Literal["ia", "plantilla"]
     estado: Literal["activo", "descartado", "obsoleto"]

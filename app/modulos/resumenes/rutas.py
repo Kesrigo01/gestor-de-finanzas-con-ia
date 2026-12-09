@@ -8,7 +8,7 @@ from app.comun import mes_a_fecha
 from app.db import obtener_sesion
 from app.dependencias import obtener_usuario_actual
 from app.modulos.resumenes import servicio
-from app.modulos.resumenes.esquemas import GenerarIn, PreviaOut, ResumenOut
+from app.modulos.resumenes.esquemas import GenerarIn, PreviaIAOut, ResumenOut
 
 router = APIRouter(prefix="/resumenes", tags=["resumenes"])
 Ses = Annotated[Session, Depends(obtener_sesion, scope="function")]
@@ -25,7 +25,7 @@ def leer(mes: str, sesion: Ses, usuario: Usr):
 # Las rutas siguientes no usan la sesión por petición: la IA no se llama con una transacción abierta.
 
 
-@router.post("/{mes}/previa", response_model=PreviaOut)
+@router.post("/{mes}/previa", response_model=PreviaIAOut)
 def previa(mes: str, request: Request, usuario: Usr):
     e = request.app.state
     return servicio.previa(e.fabrica, e.ia, usuario, mes_a_fecha(mes))

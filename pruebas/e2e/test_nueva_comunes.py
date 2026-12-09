@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 from pruebas.e2e.ayudas import manual, sembrar_cuenta_y_perfil
 
 RUTAS = ["", "/movimientos", "/presupuestos", "/importar", "/cuentas", "/categorias", "/reglas",
-         "/clasificacion", "/ajustes"]
+         "/clasificacion", "/consejos", "/ajustes"]
 COMBINACIONES = [("claro", "mono"), ("oscuro", "ocean")]
 AXE = Path(__file__).resolve().parents[2] / "interfaz" / "node_modules" / "axe-core" / "axe.min.js"
 SERIAS = ("serious", "critical")

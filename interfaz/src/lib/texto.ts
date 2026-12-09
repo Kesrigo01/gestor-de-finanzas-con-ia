@@ -22,3 +22,8 @@ export function fechaSegura(iso: string): string {
     return iso;
   }
 }
+
+const ENTIDADES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" };
+
+/** El servidor guarda los textos con el HTML escapado; se muestran como texto (React lo escapa) tras revertir solo esas cinco entidades. */
+export const desescapar = (t: string): string => t.replace(/&(?:amp|lt|gt|quot|#x27);/g, (e) => ENTIDADES[e] ?? e);
