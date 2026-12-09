@@ -7,15 +7,41 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
-# Node solo al construir la interfaz (ADR 0002): la imagen final no lo contiene. Versión y digest
-# fijados (node:26.14.0-slim, LTS); sin .env ni secretos en el contexto (ver .dockerignore).
+# Node y pnpm solo al construir la interfaz (ADR 0002): la imagen final no los contiene. Versión y
+# digest fijados (node:26.14.0-slim, LTS); sin .env ni secretos en el contexto (ver .dockerignore).
+# Node 26 no trae corepack: pnpm se instala del registro de npm con versión exacta y se comprueba el
+# sha512 de cada tarball contra los valores fijados aquí (los mismos que registra interfaz/pnpm-lock.yaml
+# para packageManager). Sin scripts de instalación: el envoltorio resuelve el binario nativo de la
+# plataforma (glibc: amd64 o arm64).
 FROM node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS interfaz
-ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false
+ARG PNPM_VERSION=12.25.1
+ARG PNPM_SHA512=sha512-psZ31wNNPXmvE28z2zPNbUEz1z+lZaBr1kqPCW0lN92HoI1o4Y/zd3cf9RwY4uwxvgO0RnDrGeJBiQ6uOu0Bag==
+ARG PNPM_EXE_AMD64_SHA512=sha512-Db2T6CtSNO8hjG6FISkOaZ2PW/OpynoXcT+jWEh44xDgSBt68rgbjGIbzjXSKJ+vH2mkoUxaUZCcLLusBVqelw==
+ARG PNPM_EXE_ARM64_SHA512=sha512-55Ni6+zebnL2zdvKq23tZCEWbtPSMKeQ1MwJAwqDqS/VjD/Z6hT0BlJSTFvHKUgrWOBxnH501iTIyQgLVD+Cfw==
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false \
+    NPM_CONFIG_IGNORE_SCRIPTS=true CI=true
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) exe=@pnpm/exe.linux-x64; exe_sha="$PNPM_EXE_AMD64_SHA512" ;; \
+      arm64) exe=@pnpm/exe.linux-arm64; exe_sha="$PNPM_EXE_ARM64_SHA512" ;; \
+      *) echo "arquitectura no admitida" >&2; exit 1 ;; \
+    esac; \
+    mkdir /tmp/pnpm; cd /tmp/pnpm; \
+    npm pack --silent "pnpm@${PNPM_VERSION}" "${exe}@${PNPM_VERSION}"; \
+    comprobar() { \
+      calc="sha512-$(node -e 'process.stdout.write(require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$1")"; \
+      [ "$calc" = "$2" ] || { echo "integridad incorrecta en $1" >&2; exit 1; }; \
+    }; \
+    comprobar "pnpm-${PNPM_VERSION}.tgz" "$PNPM_SHA512"; \
+    comprobar pnpm-exe.linux-*-"${PNPM_VERSION}".tgz "$exe_sha"; \
+    npm install -g --omit=optional "./pnpm-${PNPM_VERSION}.tgz" ./pnpm-exe.linux-*.tgz; \
+    cd /; rm -rf /tmp/pnpm ~/.npm; \
+    test "$(pnpm --version)" = "${PNPM_VERSION}"
 WORKDIR /interfaz
-COPY interfaz/package.json interfaz/package-lock.json interfaz/.npmrc ./
-RUN npm ci --ignore-scripts --no-audit
+COPY interfaz/package.json interfaz/pnpm-lock.yaml interfaz/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY interfaz/ ./
-RUN npm run build
+RUN pnpm run build
 
 FROM python:3.14-slim
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin gestor

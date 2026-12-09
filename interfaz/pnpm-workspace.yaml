@@ -1,0 +1,11 @@
+# Configuración de pnpm (equivale al antiguo .npmrc). Ver ADR 0002.
+# Sin paquete raíz de workspace: este archivo solo guarda la configuración del proyecto.
+packages: []
+registry: https://registry.npmjs.org/
+# Ningún paquete de dependencias ejecuta scripts de instalación.
+ignoreScripts: true
+allowBuilds: {}
+strictDepBuilds: true
+saveExact: true
+overrides:
+  openapi-typescript>typescript: 6.0.3

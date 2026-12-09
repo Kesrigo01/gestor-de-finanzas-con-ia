@@ -24,7 +24,8 @@ PREFIJO_ANTIGUO = "/nueva"
 REDIRECCIONES = {"/privacidad": "/ajustes"}
 MENSAJE_SIN_COMPILADO = (
     "La interfaz no está compilada: falta interfaz/dist/index.html. "
-    "Ejecute `npm ci && npm run build` en interfaz/ (o reconstruya la imagen Docker)."
+    "Ejecute `pnpm install --frozen-lockfile && pnpm run build` en interfaz/ "
+    "(o reconstruya la imagen Docker)."
 )
 
 
