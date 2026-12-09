@@ -14,6 +14,7 @@ from app.db import crear_fabrica, crear_motor, obtener_sesion
 from app.errores import ErrorApi, registrar_errores
 from app.modulos.categorias.rutas import router as categorias
 from app.modulos.clasificacion.rutas import ajustes, clasificacion, reglas
+from app.modulos.consejos.rutas import router as consejos
 from app.modulos.cuentas.rutas import router as cuentas
 from app.modulos.ia.proveedor import PRECIOS, ClaudeHaiku, ProveedorIA
 from app.modulos.ia.rutas import router as ia_rutas
@@ -22,8 +23,10 @@ from app.modulos.importacion import servicio as servicio_importacion
 from app.modulos.importacion.rutas import importaciones, perfiles
 from app.modulos.movimientos.rutas import router as transacciones
 from app.modulos.presupuestos.rutas import router as presupuestos
+from app.modulos.resumenes.rutas import router as resumenes
 from app.modulos.tablero.rutas import router as tablero
 from app.seguridad import CabecerasSeguras, CapturarErrores, ProtegerEscrituras, RegistroAcceso
+from app.umbrales import cargar as cargar_umbrales
 from app.web import rutas as web
 
 registro = logging.getLogger("gestor")
@@ -76,11 +79,12 @@ def crear_app(config: Config | None = None, proveedor_ia: ProveedorIA | None = N
         openapi_url="/openapi.json" if dev else None,
     )
     app.state.config, app.state.fabrica, app.state.ia = config, fabrica, ia
+    app.state.umbrales = cargar_umbrales(config.umbrales_archivo or None)
     registrar_errores(app)
 
     api = APIRouter(prefix="/api/v1")
     for r in (salud, cuentas, categorias, transacciones, presupuestos, perfiles, importaciones, tablero,
-              reglas, clasificacion, ajustes, ia_rutas):
+              reglas, clasificacion, ajustes, ia_rutas, resumenes, consejos):
         api.include_router(r)
     app.include_router(api)
     app.include_router(web.router)
