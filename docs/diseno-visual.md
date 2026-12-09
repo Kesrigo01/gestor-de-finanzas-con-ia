@@ -9,7 +9,7 @@ La usa una persona para saber en qué va su mes y mantener clasificados sus movi
 ```mermaid
 flowchart LR
   subgraph Construcción
-    S[interfaz/ React y TS] -->|npm ci + vite build| D[interfaz/dist]
+    S[interfaz/ React y TS] -->|pnpm install + vite build| D[interfaz/dist]
   end
   D -->|COPY| F[FastAPI 127.0.0.1:8000]
   N[Navegador] -->|rutas listadas: index.html| F
@@ -142,7 +142,7 @@ Si el compilado produce una violación, se cambia el componente. No se conoce ni
 
 ```text
 interfaz/
-  package.json  package-lock.json  .npmrc  LICENCIAS.md
+  package.json  pnpm-lock.yaml  pnpm-workspace.yaml  LICENCIAS.md
   components.json  tsconfig.json  vite.config.ts  eslint.config.js  index.html
   public/tema.js
   src/
@@ -171,7 +171,7 @@ interfaz/
 
 **FastAPI.** Montar `interfaz/dist` en `/static/app` antes de `/static` (misma ruta relativa en local y contenedor). Función única para `index.html`, con `Cache-Control: no-store`; los estáticos siguen con `no-cache` y ETag. Si falta el compilado, la API arranca y las rutas HTML nuevas dan 503 comprensible. El `basename` sale de si la ruta empieza por `/nueva`; todos los enlaces son relativos a él.
 
-**Docker.** Etapa `interfaz` (`node:26-slim` por digest): copiar manifiestos y `.npmrc`, `npm ci`, copiar `interfaz/`, construir. `.dockerignore`: `interfaz/node_modules`, `interfaz/dist`. La etapa final copia solo `dist`; sigue no root y de solo lectura.
+**Docker.** Etapa `interfaz` (`node:26-slim` por digest): instalar pnpm con integridad comprobada, copiar manifiestos y `pnpm-workspace.yaml`, `pnpm install --frozen-lockfile`, copiar `interfaz/`, construir. `.dockerignore`: `interfaz/node_modules`, `interfaz/dist`. La etapa final copia solo `dist`; sigue no root y de solo lectura.
 
 ### Cliente de API
 
@@ -215,7 +215,7 @@ Cada paso termina con sus pruebas verdes. Estado: todos los pasos 0–14 están 
 | Paso | Qué y archivos | Terminado cuando | Estado |
 |---|---|---|---|
 | 0 | Licencia de Corbel y versiones: `interfaz/LICENCIAS.md` | El usuario confirma la licencia en la fuente; versiones e inventario verificados | Hecho |
-| 1 | Andamio: `interfaz/` (manifiestos, lockfile, Vite, TS, Tailwind, `components.json`, ESLint, vitest) | `npm ci` sin scripts, tipos, pruebas y compilado en máquina limpia | Hecho |
+| 1 | Andamio: `interfaz/` (manifiestos, lockfile, Vite, TS, Tailwind, `components.json`, ESLint, vitest) | `pnpm install --frozen-lockfile` sin scripts, tipos, pruebas y compilado en máquina limpia | Hecho |
 | 2 | Tokens, fuentes, tema y paletas: `src/estilos`, `public/tema.js`, `lib/preferencias` | 8 combinaciones con contraste medido; sin estilos en línea en el HTML | Hecho |
 | 3 | Primitivas: `components/ui` | Teclado, foco y movimiento reducido probados | Hecho |
 | 4 | Cliente base: `api/cliente`, `errores`, `lib/recurso`, `formato` | Pruebas con respuestas simuladas; tipos aún provisionales | Hecho |

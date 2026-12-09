@@ -1,6 +1,6 @@
 # Licencias de la interfaz
 
-Inventario del 2026-12-03 a partir de `package-lock.json` y del `package.json` de cada paquete instalado. Debe repetirse al cambiar el lockfile.
+Inventario del 2026-12-03 a partir del lockfile (hoy `pnpm-lock.yaml`, con las mismas versiones que el antiguo `package-lock.json` de npm) y del `package.json` de cada paquete instalado. Debe repetirse al cambiar el lockfile.
 
 ## Distribuido en `dist` (dependencias de ejecución)
 

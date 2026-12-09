@@ -36,7 +36,7 @@ try {
   if (comprobar) {
     const actual = existsSync(destino) ? readFileSync(destino, 'utf8') : '';
     if (actual !== nuevo) {
-      console.error('src/api/esquema.gen.ts no coincide con la API. Ejecute `npm run tipos` y revise el cambio.');
+      console.error('src/api/esquema.gen.ts no coincide con la API. Ejecute `pnpm run tipos` y revise el cambio.');
       process.exit(1);
     }
     console.log('esquema.gen.ts al día.');

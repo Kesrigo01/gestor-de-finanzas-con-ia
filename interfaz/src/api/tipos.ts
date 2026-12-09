@@ -1,7 +1,7 @@
 /**
  * Tipos de las respuestas del tablero, tomados del esquema generado (`esquema.gen.ts`, desde el
- * OpenAPI de FastAPI). No se escriben a mano: `npm run tipos` los regenera y
- * `npm run tipos:comprobar` falla si la API cambió. Todo importe y porcentaje es una cadena
+ * OpenAPI de FastAPI). No se escriben a mano: `pnpm run tipos` los regenera y
+ * `pnpm run tipos:comprobar` falla si la API cambió. Todo importe y porcentaje es una cadena
  * decimal del servidor.
  */
 import type { components } from './esquema.gen';

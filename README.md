@@ -17,7 +17,7 @@ docker compose down                      # detener (los datos quedan en el volum
 Las escrituras exigen `Origin: http://localhost:8000` (o `127.0.0.1:8000`) y `X-App-Request: 1`; `Host` debe ser `localhost` o `127.0.0.1`. `ENTORNO=desarrollo` habilita `/docs`.
 
 ## Despliegue
-- `docker compose up -d --build` construye la interfaz en una etapa Node (`node:26.14.0-slim`, digest fijado). La imagen final no contiene Node ni `node_modules`, y corre como usuario 10001 con sistema de archivos de solo lectura.
+- `docker compose up -d --build` construye la interfaz en una etapa Node (`node:26.14.0-slim`, digest fijado; pnpm 12.25.1 con integridad comprobada). La imagen final no contiene Node, pnpm ni `node_modules`, y corre como usuario 10001 con sistema de archivos de solo lectura.
 - Sin compilado, la API arranca igual, pero las páginas responden 503 con un mensaje claro.
 
 ## Abrir la aplicación
@@ -25,15 +25,15 @@ Abra <http://localhost:8000/> (también `127.0.0.1:8000`). Pantallas: resumen de
 Flujo recomendado: crear una cuenta, importar un CSV con el asistente (crea el perfil a partir de su archivo; no hay perfiles predefinidos) y volver al resumen.
 
 ## Desarrollar la interfaz
-Requiere Node 22.22.2 o posterior.
+Requiere Node 22.22.2 o posterior y pnpm 12.25.1 (`packageManager` en `interfaz/package.json`).
 ```bash
 cd interfaz
-npm ci
-npm run build        # tsc + vite build → interfaz/dist (lo que sirve la app)
-npm run dev          # Vite con recarga, en /static/app/; sin proxy a la API
-npm run muestra      # compila una muestra con datos ficticios en dist-muestra/
+pnpm install --frozen-lockfile   # sin scripts de instalación (ver interfaz/pnpm-workspace.yaml)
+pnpm run build        # tsc + vite build → interfaz/dist (lo que sirve la app)
+pnpm run dev          # Vite con recarga, en /static/app/; sin proxy a la API
+pnpm run muestra      # compila una muestra con datos ficticios en dist-muestra/
 ```
-Para ver datos reales, compile con `npm run build` y arranque la aplicación; `npm run dev` no conecta con la API.
+Para ver datos reales, compile con `pnpm run build` y arranque la aplicación; `pnpm run dev` no conecta con la API.
 
 ## Probar
 Requiere `uv` y Docker (la suite levanta y elimina un PostgreSQL 17 efímero; la primera vez descarga `postgres:17-alpine`).
@@ -46,7 +46,7 @@ uv run pytest
 ### Interfaz
 ```bash
 cd interfaz
-npm run check        # lint, tipos, vitest, contraste (8 combinaciones tema×paleta), tipos OpenAPI y compilado
+pnpm run check        # lint, tipos, vitest, contraste (8 combinaciones tema×paleta), tipos OpenAPI y compilado
 ```
 
 ### Pruebas E2E (Playwright)
