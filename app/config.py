@@ -33,6 +33,7 @@ class Config(BaseSettings):
     ia_espera_reintento_segundos: float = 1.0
     ia_reserva_vieja_minutos: int = 10
     anthropic_api_key: SecretStr = SecretStr("")
+    umbrales_archivo: str = ""  # vacío = app/umbrales.toml (umbrales de consejos y numerales)
 
     @model_validator(mode="after")
     def _plazos_de_ia(self):
