@@ -44,3 +44,47 @@ def test_archivo_incompleto_falla(tmp_path):
     f.write_text("[texto]\nnumerales = []\n")
     with pytest.raises(ValueError, match="incompleto"):
         cargar(f)
+
+
+@pytest.mark.parametrize("de,a", [
+    ("razon_pct = 120 ", "razon_pct = 99 "),
+    ('diferencia_min = "50000"', 'diferencia_min = "0"'),
+    ("tolerancia_pct = 10      # cada", "tolerancia_pct = 51      # cada"),
+    ("subida_pct = 10          #", "subida_pct = 5           #"),
+])
+def test_rangos_de_los_umbrales(tmp_path, de, a):
+    texto = ARCHIVO.read_text()
+    assert de in texto
+    f = tmp_path / "u.toml"
+    f.write_text(texto.replace(de, a))
+    with pytest.raises(ValueError):
+        cargar(f)
+
+
+def test_limites_validos_se_aceptan(tmp_path):
+    t = ARCHIVO.read_text().replace("razon_pct = 120 ", "razon_pct = 100 ").replace(
+        "tolerancia_pct = 10      # cada", "tolerancia_pct = 50      # cada").replace(
+        "subida_pct = 10          #", "subida_pct = 50          #")
+    f = tmp_path / "u.toml"
+    f.write_text(t)
+    assert cargar(f).exceso.razon_pct == 100
+
+
+@pytest.mark.parametrize("valor", ["[]", '"mil"', '["uno", 3]', '["uno", " "]'])
+def test_numerales_debe_ser_lista_no_vacia_de_cadenas(tmp_path, valor):
+    texto = ARCHIVO.read_text()
+    inicio = texto.index("numerales = [")
+    fin = texto.index("\n]\n", inicio) + 3
+    f = tmp_path / "u.toml"
+    f.write_text(texto[:inicio] + f"numerales = {valor}\n" + texto[fin:])
+    with pytest.raises(ValueError, match="numerales"):
+        cargar(f)
+
+
+def test_toml_roto_da_un_mensaje_claro(tmp_path):
+    f = tmp_path / "u.toml"
+    f.write_text("[texto\nnumerales = ")
+    with pytest.raises(ValueError, match="no es un TOML válido"):
+        cargar(f)
+    with pytest.raises(ValueError, match="no se pudo leer"):
+        cargar(tmp_path / "no-existe.toml")

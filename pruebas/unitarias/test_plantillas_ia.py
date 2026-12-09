@@ -10,7 +10,7 @@ from app.umbrales import umbrales_por_defecto
 NUM = umbrales_por_defecto().numerales
 PERM = {"mes", "gasto_total", "ingreso_total", "balance", "cat_1_nombre"}
 OBL = {"gasto_total", "balance"}
-BUENA = "En {{mes}} su gasto fue de {{gasto_total}} y su balance de {{ gasto_total }} / {{balance}}."
+BUENA = "En {{mes}} su gasto fue de {{gasto_total}} y su balance de {{ gasto_total }}, {{balance}}."
 
 
 def validar(t, perm=PERM, obl=OBL, **kw):
@@ -90,3 +90,71 @@ def test_formato_es_co():
     assert porcentaje("12.54") == f"12,5{NBSP}%"
     assert porcentaje("0.05") == f"0,1{NBSP}%"  # mitad hacia arriba, como el cliente
     assert mes_es(__import__("datetime").date(2026, 1, 1)) == "enero de 2026"
+
+
+# -- alfabeto y numerales ampliados -----------------------------------------------------------
+@pytest.mark.parametrize("extra", ["三", "千", "½", "٣", "②", "四", "Д", "α", "😀", "/", "_", "#", "$", "*", "+", "="])
+def test_prosa_solo_letras_latinas_y_puntuacion_basica(extra):
+    with pytest.raises(ErrorValidacion):
+        validar(f"En {{{{mes}}}} gastó {{{{gasto_total}}}} y {{{{balance}}}} {extra} mucho más")
+
+
+def test_prosa_acepta_acentos_enie_y_puntuacion_española():
+    assert validar("¡Ojo! En {{mes}} gastó {{gasto_total}} («más» de lo habitual); su saldo: {{balance}}, ñandú.")
+
+
+@pytest.mark.parametrize("palabra", [
+    "decenas", "docenas", "centenares", "centenar", "millar", "millares", "billón", "billones",
+    "veintena", "treintena", "duplicó", "duplicar", "duplica", "duplicado", "triplicó", "triplicar",
+    "cuadruplicó", "tercio", "cuarto", "mitad", "doble", "triple", "primero", "segunda", "tercera",
+    "MILES", "cientos", "veinticinco", "cuarenta y ocho",
+])
+def test_numerales_derivados_plurales_y_ordinales_se_rechazan(palabra):
+    with pytest.raises(ErrorValidacion, match="numeral_en_palabras"):
+        validar(f"En {{{{mes}}}} gastó {{{{gasto_total}}}} y {{{{balance}}}}; fue {palabra} veces algo.")
+
+
+# -- coherencia con los hechos ----------------------------------------------------------------
+GASTO_SUBE = [(("gasto_",), ("gast",), "sube"), (("ingreso_",), ("ingres",), "baja"),
+              (("cat_1_",), (), "nueva"), (("cat_2_",), (), "baja")]
+
+
+def coherente(texto, esperados=GASTO_SUBE):
+    plantillas.validar_coherencia(texto, esperados)
+
+
+def test_coherencia_acepta_lo_que_concuerda_o_no_cambia():
+    coherente("El gasto subió {{gasto_dif}} y el ingreso bajó {{ingreso_dif}}.")
+    coherente("Su gasto aumentó mientras sus ingresos disminuyeron.")
+    coherente("El balance bajó este mes.")  # el balance no tiene hecho de tendencia
+    coherente("Conviene bajar el gasto en el mes siguiente.")  # infinitivo = consejo, no hecho
+    coherente("{{cat_2_nombre}} bajó frente al mes pasado.")
+
+
+@pytest.mark.parametrize("texto", [
+    "El gasto bajó {{gasto_dif}} frente al mes pasado.",
+    "El {{gasto_total}} disminuyó.",
+    "Su gasto cayó y su ingreso subió.",
+    "El gasto subió y el ingreso aumentó.",
+    "{{cat_1_nombre}} creció mucho.",  # nueva: no hay mes anterior que comparar
+    "{{cat_2_nombre}} subió bastante.",
+    "Los ingresos crecieron, pero el gasto redujo.",
+])
+def test_coherencia_rechaza_verbos_que_contradicen_el_hecho(texto):
+    with pytest.raises(ErrorValidacion, match="incoherente_con_los_hechos"):
+        coherente(texto)
+
+
+@pytest.mark.parametrize("tendencia", ["estable", "sin_comparacion"])
+def test_coherencia_sin_cambio_no_admite_verbos_de_cambio(tendencia):
+    esperados = [(("gasto_",), ("gast",), tendencia)]
+    coherente("El gasto se mantuvo en {{gasto_total}}.", esperados)
+    for v in ("subió", "bajó"):
+        with pytest.raises(ErrorValidacion):
+            coherente(f"El gasto {v} este mes.", esperados)
+
+
+@pytest.mark.parametrize("romano", ["XII", "Ⅻ", "IV", "MM"])
+def test_numeros_romanos_se_rechazan(romano):
+    with pytest.raises(ErrorValidacion, match="numeral_en_palabras"):
+        validar(f"En {{{{mes}}}} gastó {{{{gasto_total}}}} y {{{{balance}}}} en el siglo {romano} nada más")

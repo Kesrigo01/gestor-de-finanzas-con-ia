@@ -6,7 +6,7 @@ from pydantic import Field
 from app.comun import Dinero, Esquema
 from app.modulos.tablero.esquemas import Porcentaje
 
-IaEstado = Literal["usada", "cache", "deshabilitada", "tope_agotado", "no_disponible",
+IaEstado = Literal["usada", "cache", "deshabilitada", "tope_agotado", "bloqueada", "no_disponible",
                    "respuesta_invalida"]
 IaBloqueo = Literal["deshabilitada", "tope_agotado", "bloqueada"]
 

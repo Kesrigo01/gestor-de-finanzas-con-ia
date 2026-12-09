@@ -12,6 +12,7 @@ export const RESULTADOS_IA: Record<IaEstadoGen, string> = {
   cache: 'Se usó una respuesta guardada: no hubo envío ni costo.',
   deshabilitada: 'La IA no se usó: el texto salió de una plantilla local.',
   tope_agotado: 'Se alcanzó el tope mensual de la IA: el texto salió de una plantilla local.',
+  bloqueada: 'La IA está bloqueada este mes porque una llamada costó más de lo reservado: el texto salió de una plantilla local.',
   no_disponible: 'La IA no respondió: el texto salió de una plantilla local. Puede reintentar más tarde.',
   respuesta_invalida: 'La IA devolvió algo que no cumple las reglas (cifras o marcadores): se usó una plantilla local.',
 };

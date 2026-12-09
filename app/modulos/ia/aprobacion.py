@@ -8,11 +8,14 @@ sale nada.
 
 import hashlib
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.errores import ErrorApi
 from app.modelos import RespuestaIA
 from app.modulos.ia.servicio import ServicioIA
 
@@ -37,3 +40,25 @@ def estado_uso(fabrica: sessionmaker[Session], ia: ServicioIA) -> dict:
 def id_respuesta(s: Session, usuario_id: UUID, clave: str) -> UUID | None:
     return s.scalar(select(RespuestaIA.id).where(RespuestaIA.usuario_id == usuario_id,
                                                  RespuestaIA.clave == clave))
+
+
+@contextmanager
+def candado_generacion(fabrica: sessionmaker[Session], usuario_id: UUID, mes: str, proposito: str
+                       ) -> Iterator[None]:
+    """Un solo `generar` con IA a la vez por usuario, mes y propósito (doble clic, dos pestañas).
+
+    Bloqueo asesor de SESIÓN en una conexión propia en autocommit: no hay transacción abierta
+    mientras se espera al proveedor, y si el proceso muere la conexión suelta el bloqueo. Si ya hay
+    otra generación en curso responde 409 en lugar de esperar."""
+    conexion = fabrica.kw["bind"].connect().execution_options(isolation_level="AUTOCOMMIT")
+    clave = func.hashtextextended(f"generar:{proposito}:{usuario_id}:{mes}", 0)
+    try:
+        if not conexion.scalar(select(func.pg_try_advisory_lock(clave))):
+            raise ErrorApi(409, "generacion_en_curso",
+                           "Ya hay una generación con IA en curso para este mes: espere a que termine")
+        try:
+            yield
+        finally:
+            conexion.scalar(select(func.pg_advisory_unlock(clave)))
+    finally:
+        conexion.close()

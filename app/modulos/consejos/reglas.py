@@ -282,3 +282,11 @@ def hechos_cualitativos(regla: str, evidencia: dict) -> dict:
     if regla == "subida_recurrente":
         return {"magnitud": "alta" if por["aumento_pct"] >= 25 else "moderada"}
     return {"periodicidad": "mensual"}
+
+
+def esperados(regla: str) -> list[tuple[tuple[str, ...], tuple[str, ...], str]]:
+    """Coherencia del texto con el hecho: gasto alto, presupuesto superado o cargo que sube nunca
+    «bajan». Una suscripción estable no impone verbos (un consejo puede hablar de ahorrar)."""
+    if regla == "suscripcion":
+        return []
+    return [(("",), ("",), "sube")]

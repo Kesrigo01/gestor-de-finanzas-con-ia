@@ -139,3 +139,10 @@ def plantilla_local(datos: dict) -> str:
         partes.append("El mes sigue en curso, así que las cifras son parciales.")
     return " ".join(partes)
 
+
+
+def esperados(datos: dict) -> list[tuple[tuple[str, ...], tuple[str, ...], str]]:
+    """Qué verbos de cambio admite cada sujeto del texto (ver `plantillas.validar_coherencia`)."""
+    h = hechos(datos)
+    return [(("gasto_",), ("gast",), h["gasto"]), (("ingreso_",), ("ingres",), h["ingreso"]),
+            *[((f"{c['marcador']}_",), (), c["tendencia"]) for c in h["categorias"]]]

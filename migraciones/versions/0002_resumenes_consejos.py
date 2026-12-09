@@ -19,8 +19,8 @@ ALTER TABLE consejos ADD CONSTRAINT ck_consejos_regla CHECK (
   regla IN ('exceso_categoria','presupuesto_superado','suscripcion','subida_recurrente'));
 CREATE INDEX ix_consejos_usuario_mes_estado ON consejos (usuario_id, mes, estado);
 ALTER TABLE resumenes ADD COLUMN ia_estado varchar(20)
-  CHECK (ia_estado IN ('usada','cache','deshabilitada','tope_agotado','no_disponible',
-                       'respuesta_invalida'));
+  CHECK (ia_estado IN ('usada','cache','deshabilitada','tope_agotado','bloqueada',
+                       'no_disponible','respuesta_invalida'));
 """)
 
 

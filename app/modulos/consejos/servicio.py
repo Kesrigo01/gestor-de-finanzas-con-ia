@@ -174,6 +174,7 @@ class Redaccion:
     huella: str
     permitidos: list[str]
     obligatorios: tuple[str, ...]
+    esperados: list
 
 
 def _redaccion(h: R.Hallazgo) -> Redaccion:
@@ -183,7 +184,8 @@ def _redaccion(h: R.Hallazgo) -> Redaccion:
                "marcadores_obligatorios": list(R.OBLIGATORIOS[h.regla])}
     return Redaccion(h.regla, h.clave, entrada,
                      aprobacion.huella(PROPOSITO, prompts.VERSION_CONSEJO, entrada), permitidos,
-                     R.OBLIGATORIOS[h.regla])
+                     R.OBLIGATORIOS[h.regla],
+                     R.esperados(h.regla))
 
 
 def _requieren_texto(vivos: list[R.Hallazgo], guardados: dict[tuple[str, str], Consejo],
@@ -240,8 +242,10 @@ def _validador(r: Redaccion, u: Umbrales):
     def validar(crudo: object) -> str:
         if not isinstance(crudo, dict) or set(crudo) != {"plantilla"}:
             raise ErrorValidacion("forma_invalida")
-        return plantillas.validar_plantilla(crudo["plantilla"], r.permitidos, r.obligatorios,
-                                            u.numerales, max_caracteres=500)
+        texto = plantillas.validar_plantilla(crudo["plantilla"], r.permitidos, r.obligatorios,
+                                             u.numerales, max_caracteres=500)
+        plantillas.validar_coherencia(texto, r.esperados)
+        return texto
     return validar
 
 
@@ -286,8 +290,17 @@ def _redactar_con_ia(fabrica, ia: ServicioIA, u: Umbrales, usuario_id: UUID, mes
 def generar(fabrica: sessionmaker[Session], ia: ServicioIA, u: Umbrales, usuario_id: UUID,
             mes: date, *, usar_ia: bool, aprobadas: frozenset[str]) -> dict:
     _exigir_completo(mes)
+    if not usar_ia:
+        return _generar(fabrica, ia, u, usuario_id, mes, usar_ia=False, aprobadas=aprobadas)
+    # un solo envío a la IA a la vez por mes (doble clic, dos pestañas)
+    with aprobacion.candado_generacion(fabrica, usuario_id, R.mes_txt(mes), PROPOSITO):
+        return _generar(fabrica, ia, u, usuario_id, mes, usar_ia=True, aprobadas=aprobadas)
+
+
+def _generar(fabrica: sessionmaker[Session], ia: ServicioIA, u: Umbrales, usuario_id: UUID,
+             mes: date, *, usar_ia: bool, aprobadas: frozenset[str]) -> dict:
     with fabrica.begin() as s:
-        vivos, _, pendientes = _planificar(s, usuario_id, mes, u, usar_ia)
+        _, _, pendientes = _planificar(s, usuario_id, mes, u, usar_ia)
     ia_estado: str | None = None
     ia_plantillas: dict[str, tuple[str, str]] = {}
     if usar_ia:
@@ -300,7 +313,8 @@ def generar(fabrica: sessionmaker[Session], ia: ServicioIA, u: Umbrales, usuario
 
     with fabrica.begin() as s:
         bloquear_usuario(s, usuario_id)
-        guardados = {(c.regla, c.clave): c for c in _filas(s, usuario_id, mes)}
+        # Se recalcula bajo el bloqueo: lo que se guarda sale de la evidencia de ESTE momento.
+        vivos, guardados, pendientes = _planificar(s, usuario_id, mes, u, usar_ia)
         a_texto = {(h.regla, h.clave) for h in pendientes}
         for h in vivos:
             llave, hash_ev = (h.regla, h.clave), R.hash_evidencia(h.evidencia)

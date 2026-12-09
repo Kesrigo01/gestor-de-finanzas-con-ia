@@ -3,15 +3,26 @@
 
 [texto]
 # Numerales en palabras que una plantilla de la IA no puede contener (se comparan sin acentos ni
-# mayúsculas). No incluye «un»/«una» (artículos). Se rechazan además las formas «veinti…» y
-# «treinta y …» por regla general.
+# mayúsculas). No incluye «un»/«una» (artículos). Incluye plurales, múltiplos (doble, duplicó),
+# fracciones y ordinales. Se rechazan además «veinti…» y «treinta y …» por regla general.
 numerales = [
   "cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
   "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho",
   "diecinueve", "veinte", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta",
-  "noventa", "cien", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos",
-  "seiscientos", "setecientos", "ochocientos", "novecientos", "mil", "millon", "millones",
-  "docena", "decena", "centenar", "mitad", "doble", "triple", "duplica", "triplica",
+  "noventa", "cien", "ciento", "cientos", "doscientos", "trescientos", "cuatrocientos",
+  "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos", "mil", "miles",
+  "millar", "millares", "millon", "millones", "billon", "billones", "trillon", "trillones",
+  "decena", "decenas", "docena", "docenas", "centena", "centenas", "centenar", "centenares",
+  "veintena", "veintenas", "treintena", "treintenas",
+  "mitad", "mitades", "tercio", "tercios", "cuarto", "cuarta", "cuartos", "cuartas",
+  "doble", "dobles", "triple", "triples", "cuadruple", "quintuple", "duplo",
+  "duplica", "duplican", "duplico", "duplicaron", "duplicar", "duplicado", "duplicada",
+  "duplicando", "triplica", "triplican", "triplico", "triplicaron", "triplicar", "triplicado",
+  "triplicada", "cuadruplica", "cuadruplico", "cuadruplicar", "cuadruplicado",
+  "primero", "primera", "primeros", "primeras", "primer", "segundo", "segunda", "segundos",
+  "segundas", "tercero", "tercera", "terceros", "terceras", "tercer", "quinto", "quinta",
+  "sexto", "sexta", "septimo", "septima", "octavo", "octava", "noveno", "novena", "decimo",
+  "decima",
 ]
 
 [consejos]

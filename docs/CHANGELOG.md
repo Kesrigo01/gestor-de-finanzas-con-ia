@@ -13,6 +13,8 @@ Formato según [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - API: `GET /resumenes/{mes}`, `POST /resumenes/{mes}/previa|generar`, `GET /consejos?mes=`, `POST /consejos/{mes}/previa|generar`, `PATCH /consejos/{id}`.
 - Aprobación explícita: la previa muestra la entrada exacta y su huella; `generar` con IA solo envía huellas aprobadas.
 - Interfaz: página `/consejos` (resumen, consejos, previa con casilla de aprobación, evidencia) y paneles reales en la pantalla Resumen.
+- Revisión de seguridad: IA `bloqueada` ya no da error; alfabeto latino y numerales ampliados en el validador; coherencia verbo-hecho; validación estricta de `umbrales.toml`; recálculo bajo bloqueo y candado por mes en `generar` con IA.
+- `/consejos` entre las pestañas principales y el dock móvil.
 - Migración `0002`: `consejos.plantilla`, `resumenes.ia_estado`, restricción de `regla` e índice.
 
 ### 2026-12-08 · t9 pnpm

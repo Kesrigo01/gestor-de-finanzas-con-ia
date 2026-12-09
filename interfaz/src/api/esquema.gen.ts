@@ -979,7 +979,7 @@ export interface components {
              */
             estado: "no_disponible" | "sin_generar" | "vigente" | "desactualizado";
             /** Ia Estado */
-            ia_estado?: ("usada" | "cache" | "deshabilitada" | "tope_agotado" | "no_disponible" | "respuesta_invalida") | null;
+            ia_estado?: ("usada" | "cache" | "deshabilitada" | "tope_agotado" | "bloqueada" | "no_disponible" | "respuesta_invalida") | null;
             /** Items */
             items: components["schemas"]["ConsejoOut"][];
             /** Mes */
@@ -1761,7 +1761,7 @@ export interface components {
             /** Generado En */
             generado_en: string | null;
             /** Ia Estado */
-            ia_estado: ("usada" | "cache" | "deshabilitada" | "tope_agotado" | "no_disponible" | "respuesta_invalida") | null;
+            ia_estado: ("usada" | "cache" | "deshabilitada" | "tope_agotado" | "bloqueada" | "no_disponible" | "respuesta_invalida") | null;
             /** Mes */
             mes: string;
             /** Origen */

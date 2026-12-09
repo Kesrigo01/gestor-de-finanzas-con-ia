@@ -36,20 +36,23 @@ class Solicitud:
     entrada: dict
     huella: str
     permitidos: list[str]
+    esperados: list
 
 
 def solicitud(datos: dict) -> Solicitud:
     entrada = hechos.entrada_ia(datos)
     return Solicitud(entrada, aprobacion.huella(PROPOSITO, prompts.VERSION_RESUMEN, entrada),
-                     entrada["marcadores_permitidos"])
+                     entrada["marcadores_permitidos"], hechos.esperados(datos))
 
 
 def _validador(sol: Solicitud, umbrales: Umbrales):
     def validar(crudo: object) -> str:
         if not isinstance(crudo, dict) or set(crudo) != {"plantilla"}:
             raise ErrorValidacion("forma_invalida")
-        return plantillas.validar_plantilla(crudo["plantilla"], sol.permitidos, hechos.OBLIGATORIOS,
-                                            umbrales.numerales, max_caracteres=700)
+        texto = plantillas.validar_plantilla(crudo["plantilla"], sol.permitidos, hechos.OBLIGATORIOS,
+                                             umbrales.numerales, max_caracteres=700)
+        plantillas.validar_coherencia(texto, sol.esperados)
+        return texto
     return validar
 
 
@@ -91,11 +94,20 @@ def previa(fabrica: sessionmaker[Session], ia: ServicioIA, usuario_id: UUID, mes
 
 def generar(fabrica: sessionmaker[Session], ia: ServicioIA, umbrales: Umbrales, usuario_id: UUID,
             mes: date, *, usar_ia: bool, aprobadas: frozenset[str]) -> dict:
+    if not usar_ia:
+        return _generar(fabrica, ia, umbrales, usuario_id, mes, usar_ia=False, aprobadas=aprobadas)
+    # un solo envío a la IA a la vez por mes (doble clic, dos pestañas)
+    with aprobacion.candado_generacion(fabrica, usuario_id, fecha_a_mes(mes), PROPOSITO):
+        return _generar(fabrica, ia, umbrales, usuario_id, mes, usar_ia=True, aprobadas=aprobadas)
+
+
+def _generar(fabrica: sessionmaker[Session], ia: ServicioIA, umbrales: Umbrales, usuario_id: UUID,
+             mes: date, *, usar_ia: bool, aprobadas: frozenset[str]) -> dict:
     with fabrica.begin() as s:
         datos = hechos.calcular_datos(s, usuario_id, mes)
     if not datos["tiene_datos"]:
         raise ErrorApi(409, "mes_sin_datos", f"No hay movimientos en {fecha_a_mes(mes)}")
-    plantilla, origen, ia_estado, clave = hechos.plantilla_local(datos), "plantilla", None, None
+    plantilla, origen, ia_estado, clave, huella = None, "plantilla", None, None, None
 
     if usar_ia:
         uso = aprobacion.estado_uso(fabrica, ia)
@@ -119,12 +131,22 @@ def generar(fabrica: sessionmaker[Session], ia: ServicioIA, umbrales: Umbrales, 
                 verificar=sigue_aprobada)
             ia_estado = "no_disponible" if res.codigo == "no_aprobado" else res.estado
             if res.estado in ("usada", "cache"):
-                plantilla, origen = res.datos, "ia"
+                plantilla, origen, huella = res.datos, "ia", sol.huella
                 clave = ia.clave_cache(PROPOSITO, prompts.VERSION_RESUMEN, ESQUEMA, sol.entrada)
 
-    texto = plantillas.renderizar(plantilla, hechos.valores(datos))
     with fabrica.begin() as s:
         bloquear_usuario(s, usuario_id)
+        # Se recalcula bajo el bloqueo: lo guardado y su texto salen de las MISMAS cifras actuales.
+        datos = hechos.calcular_datos(s, usuario_id, mes)
+        if not datos["tiene_datos"]:
+            raise ErrorApi(409, "mes_sin_datos", f"No hay movimientos en {fecha_a_mes(mes)}")
+        if plantilla is not None and (
+                solicitud(datos).huella != huella
+                or not plantillas.marcadores(plantilla) <= set(hechos.valores(datos))):
+            plantilla, origen, clave = None, "plantilla", None  # los hechos cambiaron: texto local
+        if plantilla is None:
+            plantilla = hechos.plantilla_local(datos)
+        texto = plantillas.renderizar(plantilla, hechos.valores(datos))
         respuesta_id = aprobacion.id_respuesta(s, usuario_id, clave) if clave else None
         campos = {"datos": datos, "datos_hash": hechos.hash_datos(datos), "plantilla": plantilla,
                   "texto": texto, "origen": origen, "respuesta_ia_id": respuesta_id,
@@ -133,5 +155,4 @@ def generar(fabrica: sessionmaker[Session], ia: ServicioIA, umbrales: Umbrales, 
                   .on_conflict_do_update(index_elements=["usuario_id", "mes"], set_=campos))
         fila = _fila(s, usuario_id, mes)
         s.refresh(fila)
-        actual = hechos.calcular_datos(s, usuario_id, mes)
-        return _salida(actual, fila, ia_estado)
+        return _salida(datos, fila, ia_estado)
