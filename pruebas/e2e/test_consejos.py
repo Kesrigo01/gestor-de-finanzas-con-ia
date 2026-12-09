@@ -172,3 +172,27 @@ def test_teclado_llega_a_los_controles_de_la_pagina(pagina_ia, api_ia):
     expect(casilla).to_be_checked()
     p.keyboard.press("Tab")
     expect(p.get_by_role("button", name="Enviar y generar consejos con IA")).to_be_focused()
+
+
+def test_consejos_esta_en_las_pestanas_y_el_dock_y_cabe_a_360_px(pagina, api):
+    p = pagina
+    _sembrar(api)
+    _ir(p)
+    principal = p.get_by_role("navigation", name="Principal")
+    expect(principal.get_by_role("link", name="Consejos")).to_have_attribute("aria-current", "page")
+    p.set_viewport_size({"width": 360, "height": 740})
+    dock = p.get_by_role("navigation", name="Herramientas")
+    enlace = dock.get_by_role("link", name="Consejos")
+    expect(enlace).to_be_visible()
+    expect(enlace).to_have_attribute("aria-current", "page")
+    caja = enlace.bounding_box()
+    assert caja["width"] >= 40 and caja["height"] >= 40
+    assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    marco = dock.bounding_box()
+    assert marco["x"] >= 0 and marco["x"] + marco["width"] <= 360
+    # desde otra página se llega con un toque y con teclado
+    p.goto(f"{p.base}/movimientos")
+    expect(p.get_by_role("heading", level=1)).to_be_visible()
+    dock.get_by_role("link", name="Consejos").focus()
+    p.keyboard.press("Enter")
+    expect(p).to_have_url(re.compile(r"/consejos$"))

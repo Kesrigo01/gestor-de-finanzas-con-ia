@@ -21,13 +21,13 @@ export const PAGINAS = {
 export type IdPagina = keyof typeof PAGINAS;
 
 /** Barra superior: lo diario. */
-export const PESTANAS: IdPagina[] = ['resumen', 'movimientos', 'presupuestos', 'importar'];
+export const PESTANAS: IdPagina[] = ['resumen', 'movimientos', 'presupuestos', 'importar', 'consejos'];
 /** Menú «Más» de la barra superior. */
-export const MAS: IdPagina[] = ['cuentas', 'categorias', 'reglas', 'clasificacion', 'consejos', 'ajustes'];
+export const MAS: IdPagina[] = ['cuentas', 'categorias', 'reglas', 'clasificacion', 'ajustes'];
 /** Dock lateral en escritorio (además del tema). */
 export const DOCK: IdPagina[] = ['ajustes', 'reglas', 'clasificacion'];
 /** Hoja «Más» del móvil: todo lo que no está en el dock inferior. */
-export const MAS_MOVIL: IdPagina[] = ['presupuestos', 'importar', 'cuentas', 'categorias', 'reglas', 'clasificacion', 'consejos', 'ajustes'];
+export const MAS_MOVIL: IdPagina[] = ['presupuestos', 'importar', 'cuentas', 'categorias', 'reglas', 'clasificacion', 'ajustes'];
 
 /** Página a la que pertenece una ruta (coincidencia exacta o por prefijo de segmento). */
 export function paginaDe(ruta: string): Pagina | null {
