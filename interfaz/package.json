@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run contraste && npm run tipos:comprobar && vite build",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run contraste && pnpm run tipos:comprobar && vite build",
     "muestra": "vite build -c vite.muestra.config.ts",
     "contraste": "node scripts/contraste.mjs",
     "tipos": "node scripts/tipos.mjs",
@@ -48,9 +48,5 @@
     "vite": "8.4.0",
     "vitest": "5.1.2"
   },
-  "overrides": {
-    "openapi-typescript": {
-      "typescript": "6.0.3"
-    }
-  }
+  "packageManager": "pnpm@12.25.1"
 }

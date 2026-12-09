@@ -165,7 +165,7 @@ def test_estaticos_nuevos_no_permiten_salir_del_directorio(cliente_nuevo):
 def test_sin_compilado_da_motivo_claro_y_no_rompe_lo_demas(cliente_sin_compilado):
     r = cliente_sin_compilado.get("/")
     assert r.status_code == 503 and r.headers["cache-control"] == "no-store"
-    assert "npm run build" in r.text and "interfaz/dist" in r.text
+    assert "pnpm run build" in r.text and "interfaz/dist" in r.text
     assert r.headers["content-security-policy"] == CSP_ESPERADA
     assert cliente_sin_compilado.get("/static/app/assets/x-1.js").status_code == 404
     assert cliente_sin_compilado.get("/movimientos").status_code == 503

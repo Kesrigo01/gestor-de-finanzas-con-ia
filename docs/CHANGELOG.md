@@ -4,13 +4,18 @@ Formato según [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### 2026-12-08 · t9 pnpm
+
+#### Cambiado
+- La interfaz usa pnpm 12.25.1 en lugar de npm: `pnpm-lock.yaml` y `pnpm-workspace.yaml` (sin scripts de instalación, versiones exactas, override de TypeScript para openapi-typescript) sustituyen a `package-lock.json` y `.npmrc`, con las mismas versiones resueltas. Docker instala pnpm con versión exacta y comprobación sha512; la imagen final sigue sin Node ni pnpm.
+
 ### 2026-12-08 · t8 interfaz React
 
 #### Añadido
 - Interfaz en React 19, TypeScript, Vite 8, Tailwind 4, react-router, motion y lucide-react (`interfaz/`), derivada del componente Corbel (MIT; autoría en cabeceras y en `interfaz/LICENCIAS.md`).
 - Las páginas de siempre sirven la interfaz React; `/nueva/*` redirige con 308 y `/privacidad` a `/ajustes`. Sin compilado, responden 503 con un mensaje claro.
 - Tablero: `GET /dashboard` devuelve reparto por categoría; nuevo `GET /graficos/calendario`; `GET /graficos/evolucion` devuelve `promedios` (los meses con solo transferencias no cuentan).
-- Pruebas de la interfaz (`npm run check`: lint, tipos, vitest, contraste, tipos OpenAPI y compilado) y E2E con axe, CSP, 360 px y teclado.
+- Pruebas de la interfaz (`pnpm run check`: lint, tipos, vitest, contraste, tipos OpenAPI y compilado) y E2E con axe, CSP, 360 px y teclado.
 - Docker: etapa Node para compilar la interfaz; la imagen final no contiene Node.
 
 #### Cambiado

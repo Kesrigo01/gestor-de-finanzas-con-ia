@@ -13,7 +13,7 @@ Se mantienen: API JSON, PostgreSQL, cálculo en servidor, `Decimal` como cadena,
 ## Decisión
 
 1. **SPA estática.** React + TypeScript + Vite en `interfaz/`. El compilado (`interfaz/dist`) lo sirve FastAPI en el mismo origen. Sin SSR ni servidor Node en ejecución.
-2. **Node solo al construir.** Etapa nueva del Dockerfile (`npm ci` y `npm run build`); la imagen final copia `interfaz/dist` y no contiene Node ni `node_modules`.
+2. **Node solo al construir.** Etapa nueva del Dockerfile (`pnpm install --frozen-lockfile` y `pnpm run build`); la imagen final copia `interfaz/dist` y no contiene Node, pnpm ni `node_modules`.
 3. **Rutas.** FastAPI devuelve `index.html` para una lista explícita de rutas, sin comodín: una ruta desconocida sigue en 404 y `/api` nunca devuelve HTML. Convivencia temporal en `/nueva/…`; al alcanzar paridad ocupa las rutas actuales.
 4. **CSP intacta.** Estilos en archivo, recursos sin `data:`, tipografía local. Nada exige relajarla (evidencia y límites en el diseño visual §4; la prueba E2E decide).
 5. **Componentes.** `components/ui` con piezas propias pequeñas extraídas de Corbel. Diálogos con `<dialog>` nativo y selectores nativos. No se usan los componentes de shadcn basados en Radix que bloquean el desplazamiento inyectando `<style>` (por confirmar en su código si algún día se necesitan).
@@ -26,7 +26,7 @@ Solo la segunda frase de la decisión 1 («Interfaz con Jinja2, JavaScript nativ
 
 ## Versiones
 
-Se fijan exactas en `package.json` (sin `^`) y en `package-lock.json`; la imagen de Node, por versión y digest. Consulta del 2026-12-03 mediante buscador, con extractos; no se abrió el registro npm. Reconfirmar con `npm view <paquete> version license engines peerDependencies` al crear el lockfile.
+Se fijan exactas en `package.json` (sin `^`) y en `pnpm-lock.yaml`; la imagen de Node, por versión y digest. Consulta del 2026-12-03 mediante buscador, con extractos; no se abrió el registro npm. Reconfirmar con `npm view <paquete> version license engines peerDependencies` al crear el lockfile.
 
 | Pieza | Objetivo | Estado |
 |---|---|---|
@@ -51,11 +51,11 @@ El aviso requerido por cada licencia distribuida va en `interfaz/LICENCIAS.md`. 
 
 ## Cadena de suministro
 
-- `npm ci` siempre; `.npmrc` con `ignore-scripts=true`, `save-exact=true` y registro oficial. Los binarios de Vite/Rolldown, Tailwind y lightningcss se distribuyen como dependencias opcionales por plataforma, así que se espera que funcione sin scripts: se comprueba en la primera tarea. Si uno lo exige, se ejecuta solo ese paquete (`npm rebuild <paquete>`), documentado.
+- `pnpm install --frozen-lockfile` siempre; `interfaz/pnpm-workspace.yaml` con `ignoreScripts: true`, `allowBuilds: {}`, `strictDepBuilds`, `saveExact: true` y registro oficial. Los binarios de Vite/Rolldown, Tailwind y lightningcss se distribuyen como dependencias opcionales por plataforma, así que se espera que funcione sin scripts: se comprueba en la primera tarea. Si uno lo exige, se ejecuta solo ese paquete (`pnpm rebuild <paquete>` y alta en `allowBuilds`), documentado.
 - El lockfile debe tener las variantes Linux glibc x64 (y arm64 si se usa). Imagen `slim`, no Alpine, para coincidir con el portátil.
 - La etapa de construcción no recibe `.env`, argumentos secretos ni `app/`. Ninguna variable `VITE_*` lleva secretos: quedan en el JavaScript público.
 - Sin `npx`, `shadcn add` ni instaladores con clave en la construcción. Los componentes se incorporan a mano y se revisan.
-- `npm audit --omit=dev` y `npm audit signatures` como control manual; las actualizaciones van en cambios separados con revisión del lockfile. Preferir versiones con al menos 7 días, salvo parche de seguridad.
+- `pnpm audit --prod` como control manual; las actualizaciones van en cambios separados con revisión del lockfile. Preferir versiones con al menos 7 días, salvo parche de seguridad.
 - Sin telemetría, CDN, analítica ni mapas de código publicados.
 
 ## Alternativas
@@ -78,6 +78,10 @@ El aviso requerido por cada licencia distribuida va en `interfaz/LICENCIAS.md`. 
 - Desarrollo: se valida con el compilado servido por FastAPI. El servidor de Vite inyecta estilos y código en línea y usa otro origen: se limita a datos simulados. No se usa un proxy que falsifique `Origin`, porque anularía la protección de escrituras.
 - Las pruebas de `test_web.py` ligadas a plantillas y módulos se sustituyen por equivalentes, no se eliminan sin más.
 - Costo mensual: 0 USD; se ejecuta en local. No se usa capa gratuita de AWS. En el futuro `interfaz/dist` puede ir a S3 + CloudFront en el mismo dominio que la API, sin Node; los costos del ADR 0001 no cambian.
+
+## Nota t9 (2026-12-08): pnpm en lugar de npm
+
+El gestor de paquetes de `interfaz/` pasa de npm a pnpm 12.25.1 (`packageManager` en `package.json`; hash de integridad en `pnpm-lock.yaml`). Migrado con `pnpm import` desde el `package-lock.json`: mismas versiones directas y transitivas (306 paquetes; solo faltan los respaldos wasm32 que npm registraba como opcionales y que no se instalan en Linux x64/arm64). El `overrides` de TypeScript para openapi-typescript pasa a `openapi-typescript>typescript: 6.0.3` en `pnpm-workspace.yaml`, junto con la política sin scripts (antes `.npmrc`). El Dockerfile instala pnpm desde el registro de npm con versión exacta y comprueba el sha512 de cada tarball (envoltorio y binario nativo glibc amd64/arm64) antes de instalarlo, porque Node 26 no trae corepack; la imagen final sigue sin Node ni pnpm.
 
 ## Reversión
 

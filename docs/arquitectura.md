@@ -303,7 +303,7 @@ docs/
 - **API**: contratos, errores, límites, `Host`/`Origin`, aislamiento con dos usuarios de prueba.
 - **IA falsa**: éxito, caché, JSON inválido, rechazo, corte, 429, tiempo límite, tope. Ninguna prueba automática llama al proveedor. Evaluación real manual, con datos sintéticos y presupuesto explícito.
 - **E2E**: crear perfil, importar, reimportar sin duplicar, corregir categoría, dashboard, resumen sin IA, predicción.
-- **Interfaz (`interfaz/`)**: `npm run check` ejecuta lint, tipos, vitest, contraste de 8 combinaciones tema×paleta, tipos OpenAPI y compilado. E2E en `pruebas/e2e` con axe, CSP, 360 px y teclado; requiere `interfaz/dist`.
+- **Interfaz (`interfaz/`)**: `pnpm run check` ejecuta lint, tipos, vitest, contraste de 8 combinaciones tema×paleta, tipos OpenAPI y compilado. E2E en `pruebas/e2e` con axe, CSP, 360 px y teclado; requiere `interfaz/dist`.
 - **Invariantes**: totales SQL = suma independiente en `Decimal`; cada cifra renderizada = `datos`; ningún dato prohibido llega al proveedor falso.
 
 ## 13. Plan de construcción
