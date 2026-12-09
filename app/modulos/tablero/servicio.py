@@ -10,11 +10,12 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.comun import fecha_a_mes
 from app.errores import ErrorApi
+from app.modelos import Prediccion
 
 ZONA = ZoneInfo("America/Bogota")
 MAX_MESES = 36
@@ -302,11 +303,24 @@ def calendario(sesion: Session, usuario_id: UUID, mes: date) -> dict:
 
 
 def real_vs_previsto(sesion: Session, usuario_id: UUID, desde: date, hasta: date) -> dict:
+    """Gasto real y total previsto. Solo los meses que ya empezaron tienen previsto: el de un mes
+    futuro todavía se regenera y vive en `/predicciones` (§8)."""
     filas = _serie(sesion, usuario_id, desde, hasta)
+    actual = mes_actual()
+    previstos = {p.mes: p for p in sesion.scalars(select(Prediccion).where(
+        Prediccion.usuario_id == usuario_id, Prediccion.ambito == "total",
+        Prediccion.mes >= desde, Prediccion.mes <= min(hasta, actual),
+        Prediccion.valor.is_not(None)))}
+    meses = []
+    for f in filas:
+        p = previstos.get(f["mes"])
+        meses.append({
+            "mes": fecha_a_mes(f["mes"]), "tiene_datos": f["n"] > 0, "real": f["gasto"],
+            "parcial": f["mes"] == actual,
+            "previsto": p.valor if p else None, "previsto_minimo": p.minimo if p else None,
+            "previsto_maximo": p.maximo if p else None,
+        })
     return {
         "desde": fecha_a_mes(desde), "hasta": fecha_a_mes(hasta),
-        "meses": [
-            {"mes": fecha_a_mes(f["mes"]), "tiene_datos": f["n"] > 0, "real": f["gasto"]}
-            for f in filas
-        ],
+        "previsto_estado": "disponible" if previstos else "no_disponible", "meses": meses,
     }

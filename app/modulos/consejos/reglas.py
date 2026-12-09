@@ -162,6 +162,21 @@ def _mayor_estable(cargos: list[Cargo], minimo: int, tol: Decimal) -> tuple[list
     return None
 
 
+def recurrente_final(cargos: list[Cargo], n: int, dias_min: int, dias_max: int, tolerancia: Decimal
+                     ) -> tuple[list[Cargo], Decimal] | None:
+    """Recurrencia vigente de un comercio (la usa la predicción, §8): sus últimos `n` cargos están
+    separados `dias_min`–`dias_max` días y cada uno a ±`tolerancia` % de su mediana. Devuelve esos
+    cargos y la mediana, o `None`. Misma lógica de cadena y estabilidad que `suscripcion`."""
+    cargos = sorted(cargos, key=lambda c: (c.fecha, c.id))
+    if len(cargos) < n:
+        return None
+    tramo = _cadena(cargos, len(cargos) - 1, dias_min, dias_max)[-n:]
+    if len(tramo) < n:
+        return None
+    med = _mediana(tramo)
+    return (tramo, med) if _estable(tramo, med, tolerancia) else None
+
+
 def _detalle_cargos(cargos: list[Cargo]) -> list[dict]:
     return [{"id": c.id, "fecha": c.fecha.isoformat(), "importe": _s(c.importe)} for c in cargos]
 
