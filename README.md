@@ -21,7 +21,7 @@ Las escrituras exigen `Origin: http://localhost:8000` (o `127.0.0.1:8000`) y `X-
 - Sin compilado, la API arranca igual, pero las páginas responden 503 con un mensaje claro.
 
 ## Abrir la aplicación
-Abra <http://localhost:8000/> (también `127.0.0.1:8000`). Pantallas: resumen del mes (`/`), `/movimientos`, `/presupuestos`, `/importar`, `/cuentas`, `/categorias`, `/reglas`, `/clasificacion` y `/ajustes` (incluye la privacidad). `/nueva/*` redirige a la ruta equivalente (308) y `/privacidad` a `/ajustes`.
+Abra <http://localhost:8000/> (también `127.0.0.1:8000`). Pantallas: resumen del mes (`/`), `/movimientos`, `/presupuestos`, `/importar`, `/cuentas`, `/categorias`, `/reglas`, `/clasificacion`, `/consejos` (resumen escrito y consejos de ahorro, con la previa de lo que iría a la IA) y `/ajustes` (incluye la privacidad). `/nueva/*` redirige a la ruta equivalente (308) y `/privacidad` a `/ajustes`.
 Flujo recomendado: crear una cuenta, importar un CSV con el asistente (crea el perfil a partir de su archivo; no hay perfiles predefinidos) y volver al resumen.
 
 ## Desarrollar la interfaz

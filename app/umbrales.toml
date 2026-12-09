@@ -1,0 +1,46 @@
+# Umbrales y listas configurables de resúmenes y consejos (arquitectura §7).
+# Se puede apuntar a otro archivo con UMBRALES_ARCHIVO. Los importes son cadenas decimales (COP).
+
+[texto]
+# Numerales en palabras que una plantilla de la IA no puede contener (se comparan sin acentos ni
+# mayúsculas). No incluye «un»/«una» (artículos). Incluye plurales, múltiplos (doble, duplicó),
+# fracciones y ordinales. Se rechazan además «veinti…» y «treinta y …» por regla general.
+numerales = [
+  "cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez",
+  "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho",
+  "diecinueve", "veinte", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta",
+  "noventa", "cien", "ciento", "cientos", "doscientos", "trescientos", "cuatrocientos",
+  "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos", "mil", "miles",
+  "millar", "millares", "millon", "millones", "billon", "billones", "trillon", "trillones",
+  "decena", "decenas", "docena", "docenas", "centena", "centenas", "centenar", "centenares",
+  "veintena", "veintenas", "treintena", "treintenas",
+  "mitad", "mitades", "tercio", "tercios", "cuarto", "cuarta", "cuartos", "cuartas",
+  "doble", "dobles", "triple", "triples", "cuadruple", "quintuple", "duplo",
+  "duplica", "duplican", "duplico", "duplicaron", "duplicar", "duplicado", "duplicada",
+  "duplicando", "triplica", "triplican", "triplico", "triplicaron", "triplicar", "triplicado",
+  "triplicada", "cuadruplica", "cuadruplico", "cuadruplicar", "cuadruplicado",
+  "primero", "primera", "primeros", "primeras", "primer", "segundo", "segunda", "segundos",
+  "segundas", "tercero", "tercera", "terceros", "terceras", "tercer", "quinto", "quinta",
+  "sexto", "sexta", "septimo", "septima", "octavo", "octava", "noveno", "novena", "decimo",
+  "decima",
+]
+
+[consejos]
+max_consejos = 12      # tope de consejos activos por mes
+max_llamadas_ia = 6    # llamadas de IA por generación; el resto usa plantilla local
+
+[consejos.exceso_categoria]
+razon_pct = 120          # gasto del mes >= este % del promedio de los meses previos
+diferencia_min = "50000" # y la diferencia con el promedio >= este importe
+meses_base = 3           # meses previos (con datos) que forman el promedio; se exigen todos
+
+[consejos.suscripcion]
+min_cargos = 3
+dias_min = 25
+dias_max = 35
+tolerancia_pct = 10      # cada cargo a ±este % de la mediana
+ventana_meses = 6        # cuánto atrás se buscan cargos
+
+[consejos.subida_recurrente]
+min_cargos_previos = 3
+subida_pct = 10          # el último cargo >= este % sobre la mediana de los previos

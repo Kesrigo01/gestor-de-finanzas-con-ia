@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, LayoutGrid, PiggyBank, Settings, SlidersHorizontal, Sparkles, Tags, Upload, Wallet,
+  ArrowLeftRight, LayoutGrid, Lightbulb, PiggyBank, Settings, SlidersHorizontal, Sparkles, Tags, Upload, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -14,13 +14,14 @@ export const PAGINAS = {
   categorias: { id: 'categorias', ruta: '/categorias', titulo: 'Categorías', icono: Tags },
   reglas: { id: 'reglas', ruta: '/reglas', titulo: 'Reglas', icono: SlidersHorizontal },
   clasificacion: { id: 'clasificacion', ruta: '/clasificacion', titulo: 'Clasificación', icono: Sparkles },
+  consejos: { id: 'consejos', ruta: '/consejos', titulo: 'Consejos', icono: Lightbulb },
   ajustes: { id: 'ajustes', ruta: '/ajustes', titulo: 'Ajustes', icono: Settings },
 } as const satisfies Record<string, Pagina>;
 
 export type IdPagina = keyof typeof PAGINAS;
 
 /** Barra superior: lo diario. */
-export const PESTANAS: IdPagina[] = ['resumen', 'movimientos', 'presupuestos', 'importar'];
+export const PESTANAS: IdPagina[] = ['resumen', 'movimientos', 'presupuestos', 'importar', 'consejos'];
 /** Menú «Más» de la barra superior. */
 export const MAS: IdPagina[] = ['cuentas', 'categorias', 'reglas', 'clasificacion', 'ajustes'];
 /** Dock lateral en escritorio (además del tema). */

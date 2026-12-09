@@ -21,6 +21,12 @@ export type ResultadoEjecutar = E['EjecutarOut'];
 export type CategoriaAprobada = E['CategoriaAprobada'];
 export type TextoAprobado = E['TextoAprobado'];
 export type CategoriasEnvio = E['CategoriasEnvioOut'];
+export type ResumenMes = E['ResumenOut'];
+export type ConsejosMes = E['ConsejosOut'];
+export type Consejo = E['ConsejoOut'];
+export type EvidenciaConsejo = E['EvidenciaConsejo'];
+export type PreviaIA = E['PreviaIAOut'];
+export type IaEstadoGen = NonNullable<ResumenMes['ia_estado']>;
 export type Naturaleza = CategoriaAprobada['naturaleza'];
 
 export interface Pagina<T> {

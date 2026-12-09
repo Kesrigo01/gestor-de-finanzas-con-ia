@@ -1,4 +1,4 @@
-"""Modelos ORM de las tablas usadas hasta t4. El esquema real lo define la migración."""
+"""Modelos ORM de las tablas usadas hasta t5. El esquema real lo define la migración."""
 
 import uuid
 from datetime import date, datetime
@@ -186,3 +186,29 @@ class ConsumoIA(_Propio, Base):
     tokens_salida: Mapped[int | None] = mapped_column(Integer)
     id_solicitud: Mapped[str | None] = mapped_column(String(100))
     error_codigo: Mapped[str | None] = mapped_column(String(40))
+
+
+class Resumen(_Propio, Base):
+    __tablename__ = "resumenes"
+    mes: Mapped[date] = mapped_column(Date)
+    datos: Mapped[dict] = mapped_column(JSONB)
+    datos_hash: Mapped[str] = mapped_column(String(64))
+    plantilla: Mapped[str] = mapped_column(Text)
+    texto: Mapped[str] = mapped_column(Text)
+    origen: Mapped[str] = mapped_column(String(10))
+    respuesta_ia_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    ia_estado: Mapped[str | None] = mapped_column(String(20))
+
+
+class Consejo(_Propio, Base):
+    __tablename__ = "consejos"
+    mes: Mapped[date] = mapped_column(Date)
+    regla: Mapped[str] = mapped_column(String(40))
+    clave: Mapped[str] = mapped_column(String(160))
+    evidencia: Mapped[dict] = mapped_column(JSONB)
+    evidencia_hash: Mapped[str] = mapped_column(String(64))
+    plantilla: Mapped[str] = mapped_column(Text, default="")
+    texto: Mapped[str] = mapped_column(Text)
+    origen: Mapped[str] = mapped_column(String(10))
+    estado: Mapped[str] = mapped_column(String(12), default="activo")
+    respuesta_ia_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))

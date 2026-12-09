@@ -13,6 +13,7 @@ const VISTAS: Record<IdPagina, LazyExoticComponent<ComponentType>> = {
   categorias: lazy(() => import('./paginas/categorias')),
   reglas: lazy(() => import('./paginas/reglas')),
   clasificacion: lazy(() => import('./paginas/clasificacion')),
+  consejos: lazy(() => import('./paginas/consejos')),
   ajustes: lazy(() => import('./paginas/ajustes')),
 };
 const NoEncontrada = lazy(() => import('./paginas/NoEncontrada'));

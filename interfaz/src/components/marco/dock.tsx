@@ -2,7 +2,7 @@
  * Derivado de «Corbel — Sales Analytics Dashboard», de Code and Chill
  * (https://21st.dev/@codeandchill/components/corbel-sales-dashboard).
  * Licencia declarada en esa página: MIT (consulta 2026-12-03; texto no visto).
- * Adaptado: enlaces con aria-current; en móvil, inicio, movimientos y «Más».
+ * Adaptado: enlaces con aria-current; en móvil, inicio, movimientos, consejos y «Más».
  */
 import { m } from 'motion/react';
 import { MoreHorizontal } from 'lucide-react';
@@ -53,6 +53,7 @@ export function Dock({ botonMas }: { botonMas: ReactNode }) {
       >
         <EnlaceDock id="resumen" className="lg:hidden" />
         <EnlaceDock id="movimientos" className="lg:hidden" />
+        <EnlaceDock id="consejos" className="lg:hidden" />
         <span className="mx-1 my-2.5 w-px bg-white/15 lg:hidden" aria-hidden="true" />
         {DOCK.map((id) => <EnlaceDock key={id} id={id} className="max-lg:hidden" />)}
         {botonMas}
